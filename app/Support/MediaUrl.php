@@ -50,13 +50,25 @@ final class MediaUrl
             return self::original($media);
         }
 
+        $url = fn () => Storage::disk($media->conversions_disk ?: $media->disk)->url(self::conversionPath($media, $conversion));
+
         if (! self::usesDefaults()) {
-            return $media->getUrl($conversion);
+            // Poster capturé par le navigateur : conversion non déclarée à medialibrary, chemin par défaut
+            return rescue(fn () => $media->getUrl($conversion), $url, report: false);
         }
 
+        return $url();
+    }
+
+    /**
+     * Chemin (relatif au disque) du fichier d'une conversion, selon la convention de medialibrary :
+     * "{id}/conversions/{nom}-{conversion}.{format}". Sert aussi à écrire le poster capturé par le navigateur.
+     */
+    public static function conversionPath(Media $media, string $conversion): string
+    {
         $name = pathinfo($media->file_name, PATHINFO_FILENAME).'-'.$conversion.'.'.(self::FORMATS[$conversion] ?? self::DEFAULT_FORMAT);
 
-        return Storage::disk($media->conversions_disk ?: $media->disk)->url(self::basePath($media).'/conversions/'.$name);
+        return self::basePath($media).'/conversions/'.$name;
     }
 
     /** Première conversion disponible parmi la liste (comme getAvailableUrl), sinon l'original. */

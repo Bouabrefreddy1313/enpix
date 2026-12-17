@@ -68,6 +68,10 @@
                                 <img src="{{ $item['thumb'] }}" alt="{{ $item['alt'] }}" width="800" height="600" class="size-full object-cover"
                                     @if ($item['srcset']) srcset="{{ $item['srcset'] }}" sizes="100vw" @endif
                                     @if ($i === 0) fetchpriority="high" @else loading="lazy" @endif decoding="async">
+                            @elseif ($item['type'] === 'video')
+                                {{-- Vidéo sans miniature : image tirée de la vidéo elle-même (#t = position) --}}
+                                <video src="{{ $item['src'] }}#t=0.5" preload="metadata" muted playsinline tabindex="-1" aria-hidden="true"
+                                    class="pointer-events-none size-full object-cover"></video>
                             @else
                                 <span class="flex size-full items-center justify-center text-white/40">@icon('film', 'outline', 'size-14')</span>
                             @endif
@@ -110,6 +114,9 @@
                                 <img src="{{ $item['thumb'] }}" alt="{{ $item['alt'] }}" width="800" height="600" @if ($i > 0) loading="lazy" @endif decoding="async"
                                     @if ($item['srcset']) srcset="{{ $item['srcset'] }}" sizes="{{ $i === 0 ? '(min-width: 1280px) 620px, 50vw' : '(min-width: 1280px) 310px, 25vw' }}" @endif
                                     class="size-full object-cover transition duration-500 group-hover:scale-105">
+                            @elseif ($item['type'] === 'video')
+                                <video src="{{ $item['src'] }}#t=0.5" preload="metadata" muted playsinline tabindex="-1" aria-hidden="true"
+                                    class="pointer-events-none size-full bg-navy object-cover"></video>
                             @else
                                 <span class="flex size-full items-center justify-center bg-navy text-white/40">@icon('film', 'outline', 'size-12')</span>
                             @endif
@@ -311,10 +318,11 @@
                         <h2 id="videos-title" class="mb-3 font-bold text-navy">Vidéo{{ $videos->count() > 1 ? 's' : '' }}</h2>
                         <div class="grid gap-3 sm:grid-cols-2">
                             @foreach ($videos as $video)
-                                <video controls preload="none" playsinline webkit-playsinline
-                                    @if ($video['poster']) poster="{{ $video['poster'] }}" @endif
+                                {{-- Avec miniature : rien n'est téléchargé avant la lecture. Sans : 1re image chargée (#t). --}}
+                                <video controls playsinline webkit-playsinline
+                                    @if ($video['poster']) poster="{{ $video['poster'] }}" preload="none" @else preload="metadata" @endif
                                     class="aspect-video w-full rounded-xl bg-navy object-cover">
-                                    <source src="{{ $video['src'] }}">
+                                    <source src="{{ $video['src'] }}{{ $video['poster'] ? '' : '#t=0.5' }}">
                                     Votre navigateur ne lit pas les vidéos HTML5.
                                 </video>
                             @endforeach

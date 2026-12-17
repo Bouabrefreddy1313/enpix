@@ -319,13 +319,14 @@
                                     <p class="shrink-0 text-xs text-muted tabular-nums">
                                         <span x-show="item.status === 'pending'">En attente</span>
                                         <span x-show="item.status === 'uploading'" x-text="item.progress + ' %'"></span>
+                                        <span x-show="item.status === 'poster'" class="font-semibold text-primary">Miniature…</span>
                                         <span x-show="item.status === 'error'" class="font-semibold text-danger">Échec</span>
                                     </p>
                                 </div>
                                 <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100">
                                     <div class="h-full rounded-full transition-[width] duration-200"
                                         :class="item.status === 'error' ? 'bg-danger' : 'bg-primary'"
-                                        :style="`width: ${item.status === 'error' ? 100 : item.progress}%`"></div>
+                                        :style="`width: ${item.status === 'error' || item.status === 'poster' ? 100 : item.progress}%`"></div>
                                 </div>
                                 <p class="mt-1 text-xs text-muted" x-text="item.size"></p>
                             </div>
@@ -406,7 +407,7 @@
                                     <span x-sort:handle class="flex size-8 shrink-0 cursor-grab items-center justify-center rounded-lg text-muted hover:bg-slate-100" aria-label="Déplacer la vidéo">
                                         @icon('bars-2', 'mini', 'size-4')
                                     </span>
-                                    <video src="{{ $video['url'] }}" @if ($video['poster']) poster="{{ $video['poster'] }}" @endif preload="metadata" muted playsinline
+                                    <video src="{{ $video['url'] }}{{ $video['poster'] ? '' : '#t=0.5' }}" @if ($video['poster']) poster="{{ $video['poster'] }}" preload="none" @else preload="metadata" @endif muted playsinline
                                         class="h-16 w-24 shrink-0 rounded-lg bg-navy object-cover"></video>
                                     <div class="min-w-0 flex-1">
                                         <p class="truncate text-sm font-medium text-navy">{{ $video['name'] }}</p>

@@ -386,12 +386,25 @@ class Property extends Model implements HasMedia
             ->format('jpg')
             ->quality(80);
 
-        // Poster des vidéos : image extraite par ffmpeg (FFMPEG_PATH / FFPROBE_PATH dans .env)
-        $this->addMediaConversion('poster')
-            ->performOnCollections('videos')
-            ->extractVideoFrameAtSecond(1)
-            ->fit(Fit::Max, 1280, 1280)
-            ->format('webp')
-            ->quality(80);
+        // Poster des vidéos. Par défaut, il est capturé par le navigateur de l'admin à l'envoi
+        // (PropertyMediaService::storeVideoPoster). Si ffmpeg est installé sur le serveur (FFMPEG_PATH),
+        // il est extrait de la vidéo pour celles qui n'en ont pas : sans ffmpeg, aucune tâche vouée à l'échec.
+        if (self::ffmpegAvailable() && ! $media?->getCustomProperty('poster_from_browser')) {
+            $this->addMediaConversion('poster')
+                ->performOnCollections('videos')
+                ->extractVideoFrameAtSecond(1)
+                ->fit(Fit::Max, 1280, 1280)
+                ->format('webp')
+                ->quality(80);
+        }
+    }
+
+    /** ffmpeg est-il présent sur le serveur (extraction des posters vidéo) ? */
+    public static function ffmpegAvailable(): bool
+    {
+        static $available = null;
+
+        return $available ??= is_file((string) config('media-library.ffmpeg_path'))
+            && is_file((string) config('media-library.ffprobe_path'));
     }
 }

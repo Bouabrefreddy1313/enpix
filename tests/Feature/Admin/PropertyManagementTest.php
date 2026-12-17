@@ -197,6 +197,10 @@ class PropertyManagementTest extends TestCase
             ->set('upload', UploadedFile::fake()->createWithContent('visite.mp4', $mp4)->mimeType('video/mp4'))
             ->assertHasNoErrors()
             ->assertCount('videoOrder', 1)
+            // Miniature capturée par le navigateur, envoyée juste après la vidéo
+            ->set('posterUpload', UploadedFile::fake()->image('visite-miniature.jpg', 1920, 1080))
+            ->assertCount('pendingPosters', 1)
+            ->assertSet('lastVideoKey', null)
             ->call('next')->assertHasNoErrors()
             ->set('form.description', 'Appartement lumineux avec balcon, proche des commerces et des écoles.')
             ->call('save', 'publish')
@@ -208,11 +212,19 @@ class PropertyManagementTest extends TestCase
         $this->assertSame('video/mp4', $video->mime_type);
         Storage::disk('public')->assertExists($video->getPathRelativeToRoot());
 
+        // Miniature enregistrée comme conversion "poster" (WebP, 1280 px max)
+        $this->assertTrue($video->hasGeneratedConversion('poster'));
+        $posterPath = \App\Support\MediaUrl::conversionPath($video, 'poster');
+        Storage::disk('public')->assertExists($posterPath);
+        [$width, $height] = getimagesize(Storage::disk('public')->path($posterPath));
+        $this->assertSame([1280, 720], [$width, $height]);
+
         // Fiche publique : lecteur vidéo (hors production, via la route qui gère Range)
         $this->get(route('properties.show', $property))
             ->assertOk()
             ->assertSee('<video controls', false)
-            ->assertSee(route('properties.video', $video), false);
+            ->assertSee(route('properties.video', $video), false)
+            ->assertSee('poster="'.Storage::disk('public')->url($posterPath).'"', false);
 
         // Lecture par morceaux (Safari / iPhone) : 206 + Content-Range
         $this->get(route('properties.video', $video), ['Range' => 'bytes=0-9'])
@@ -229,6 +241,13 @@ class PropertyManagementTest extends TestCase
         $property->update(['status' => PropertyStatus::Brouillon, 'published_at' => null]);
         auth()->logout();
         $this->get(route('properties.video', $video))->assertNotFound();
+    }
+
+    public function test_a_poster_without_a_pending_video_is_ignored(): void
+    {
+        Livewire::actingAs($this->admin)->test(Editor::class)
+            ->set('posterUpload', UploadedFile::fake()->image('orpheline.jpg'))
+            ->assertCount('pendingPosters', 0);
     }
 
     public function test_upload_limit_reflects_the_php_configuration(): void

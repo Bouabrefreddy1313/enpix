@@ -5,7 +5,9 @@ namespace App\Services;
 use App\Models\Property;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
+use App\Support\MediaUrl;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Intervention\Image\Encoders\WebpEncoder;
 use Intervention\Image\Laravel\Facades\Image;
@@ -19,8 +21,11 @@ use Spatie\MediaLibrary\MediaCollections\Models\Media;
  *  - "upload:{k}"  → fichier envoyé (TemporaryUploadedFile) en attente
  *
  * La couverture est stockée dans la collection "cover" (fichier unique), les autres
- * photos dans "images". Les conversions (thumb / card / large / poster) sont mises en
+ * photos dans "images". Les conversions (thumb / card / large) sont mises en
  * file d'attente par medialibrary (QUEUE_CONVERSIONS_BY_DEFAULT=true).
+ *
+ * Miniature des vidéos ("poster") : image capturée par le navigateur de l'admin à l'envoi
+ * (aucun ffmpeg requis), enregistrée comme conversion "poster" de la vidéo.
  */
 class PropertyMediaService
 {
@@ -33,12 +38,16 @@ class PropertyMediaService
 
     public const WEBP_QUALITY = 85;
 
+    /** Plus grand côté de la miniature d'une vidéo. */
+    public const POSTER_MAX_SIDE = 1280;
+
     /**
      * @param  list<string>  $imageOrder
      * @param  array<string, UploadedFile>  $imageUploads
      * @param  list<string>  $videoOrder
      * @param  array<string, UploadedFile>  $videoUploads
      * @param  list<int|string>  $removedMediaIds
+     * @param  array<string, UploadedFile>  $videoPosters  miniatures capturées (même clé que la vidéo)
      */
     public function sync(
         Property $property,
@@ -48,6 +57,7 @@ class PropertyMediaService
         array $videoOrder,
         array $videoUploads,
         array $removedMediaIds,
+        array $videoPosters = [],
     ): void {
         // 1. Suppressions : uniquement les médias appartenant réellement à cette annonce
         $owned = $this->ownedMedia($property);
@@ -78,7 +88,7 @@ class PropertyMediaService
         }
 
         // 3. Vidéos
-        $videos = $this->resolve($videoOrder, $owned, $videoUploads, fn (UploadedFile $file) => $this->storeVideo($property, $file));
+        $videos = $this->resolve($videoOrder, $owned, $videoUploads, fn (UploadedFile $file, string $key) => $this->storeVideo($property, $file, $videoPosters[$key] ?? null));
 
         if ($videos->isNotEmpty()) {
             Media::setNewOrder($videos->pluck('id')->values()->all());
@@ -99,7 +109,7 @@ class PropertyMediaService
 
             $media = match ($kind) {
                 'media' => $owned->get((int) $id),
-                'upload' => isset($uploads[$id]) ? $store($uploads[$id]) : null,
+                'upload' => isset($uploads[$id]) ? $store($uploads[$id], (string) $id) : null,
                 default => null,
             };
 
@@ -147,14 +157,40 @@ class PropertyMediaService
         return $media;
     }
 
-    public function storeVideo(Property $property, UploadedFile $file): Media
+    public function storeVideo(Property $property, UploadedFile $file, ?UploadedFile $poster = null): Media
     {
         $extension = Str::lower($file->getClientOriginalExtension() ?: $file->guessExtension() ?: 'mp4');
 
-        return $property->addMedia($file->getRealPath())
+        $media = $property->addMedia($file->getRealPath())
             ->usingName($this->displayName($file))
             ->usingFileName($property->slug.'-video-'.Str::lower(Str::random(6)).'.'.$extension)
+            // Avec une miniature du navigateur, pas d'extraction ffmpeg (voir Property::registerMediaConversions)
+            ->withCustomProperties($poster ? ['poster_from_browser' => true] : [])
             ->toMediaCollection('videos');
+
+        if ($poster) {
+            rescue(fn () => $this->storeVideoPoster($media, $poster), report: true);
+        }
+
+        return $media;
+    }
+
+    /**
+     * Enregistre l'image capturée comme conversion "poster" de la vidéo :
+     * WebP, 1280 px max, métadonnées supprimées. Les pages l'utilisent comme miniature.
+     */
+    public function storeVideoPoster(Media $media, UploadedFile $poster): void
+    {
+        $encoded = Image::decodePath($poster->getRealPath())
+            ->scaleDown(self::POSTER_MAX_SIDE, self::POSTER_MAX_SIDE)
+            ->encode(new WebpEncoder(quality: 80, strip: true));
+
+        Storage::disk($media->conversions_disk ?: $media->disk)
+            ->put(MediaUrl::conversionPath($media, 'poster'), (string) $encoded);
+
+        $media->markAsConversionGenerated('poster');
+
+        @unlink($poster->getRealPath());
     }
 
     private function displayName(UploadedFile $file): string

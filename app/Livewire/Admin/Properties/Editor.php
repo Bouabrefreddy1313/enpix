@@ -13,6 +13,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
@@ -52,6 +53,16 @@ class Editor extends Component
 
     /** @var array<string, TemporaryUploadedFile> */
     public array $pendingVideos = [];
+
+    /** Miniature d'une vidéo, capturée par le navigateur et envoyée juste après elle. */
+    public ?TemporaryUploadedFile $posterUpload = null;
+
+    /** @var array<string, TemporaryUploadedFile> miniatures des vidéos en attente (même clé que la vidéo) */
+    public array $pendingPosters = [];
+
+    /** Clé de la dernière vidéo reçue : la miniature qui suit lui est rattachée. */
+    #[Locked]
+    public ?string $lastVideoKey = null;
 
     /** @var list<string> clés "media:{id}" ou "upload:{clé}" dans l'ordre d'affichage */
     public array $imageOrder = [];
@@ -172,6 +183,7 @@ class Editor extends Component
 
             $this->pendingVideos[$key] = $file;
             $this->videoOrder[] = 'upload:'.$key;
+            $this->lastVideoKey = $key;
         } else {
             if (count($this->imageOrder) >= PropertyMediaService::MAX_IMAGES) {
                 $this->toast('Maximum '.PropertyMediaService::MAX_IMAGES.' photos par annonce.', 'error');
@@ -196,9 +208,37 @@ class Editor extends Component
         }
     }
 
+    /**
+     * Miniature capturée par le navigateur pour la vidéo qui vient d'être envoyée.
+     * Image uniquement (type réel vérifié), 5 Mo max ; en cas de problème, la vidéo reste sans miniature.
+     */
+    public function updatedPosterUpload(): void
+    {
+        $file = $this->posterUpload;
+        $this->posterUpload = null;
+
+        if (! $file instanceof TemporaryUploadedFile || $this->lastVideoKey === null || ! isset($this->pendingVideos[$this->lastVideoKey])) {
+            return;
+        }
+
+        $valid = Validator::make(['file' => $file], [
+            'file' => ['bail', 'file', 'max:5120', 'extensions:jpg,jpeg,png,webp', 'mimetypes:image/jpeg,image/png,image/webp', \App\Rules\RealFileType::images()],
+        ])->passes();
+
+        if ($valid) {
+            $this->pendingPosters[$this->lastVideoKey] = $file;
+        }
+
+        $this->lastVideoKey = null;
+    }
+
     public function removeVideo(string $key): void
     {
         $this->forgetMediaKey($key, $this->videoOrder, $this->pendingVideos);
+
+        if (str_starts_with($key, 'upload:')) {
+            unset($this->pendingPosters[substr($key, 7)]);
+        }
     }
 
     public function setCover(string $key): void
@@ -297,7 +337,7 @@ class Editor extends Component
                 $file = $this->pendingVideos[$id] ?? null;
 
                 return $file ? [
-                    'key' => $key, 'url' => $file->temporaryUrl(), 'poster' => null,
+                    'key' => $key, 'url' => $file->temporaryUrl(), 'poster' => isset($this->pendingPosters[$id]) ? $this->pendingPosters[$id]->temporaryUrl() : null,
                     'name' => $file->getClientOriginalName(), 'size' => $this->humanSize($file->getSize()), 'pending' => true,
                 ] : null;
             }
@@ -366,6 +406,7 @@ class Editor extends Component
                 $this->videoOrder,
                 $this->pendingVideos,
                 $this->removedMediaIds,
+                $this->pendingPosters,
             );
         } catch (Throwable $e) {
             Log::error('Échec de l\'enregistrement des médias', ['property' => $property->id, 'exception' => $e]);
