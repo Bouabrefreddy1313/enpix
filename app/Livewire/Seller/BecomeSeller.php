@@ -43,7 +43,7 @@ class BecomeSeller extends Component
         ], RegisterClient::attributes());
 
         RegisterClient::saveSellerProfile($user, $data);
-        $user->syncRoles([User::ROLE_SELLER]);
+        $user->syncRoles([\Spatie\Permission\Models\Role::findOrCreate(User::ROLE_SELLER, 'web')]);
         RegisterClient::notifyNewSeller($user);
 
         session()->flash('toast', ['message' => 'Votre espace vendeur est prêt. Publiez votre premier bien !', 'type' => 'success']);

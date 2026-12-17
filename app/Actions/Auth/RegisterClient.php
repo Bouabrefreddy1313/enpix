@@ -9,6 +9,7 @@ use App\Notifications\SellerRegistered;
 use App\Support\PhoneNumber;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\Rule;
+use Spatie\Permission\Models\Role;
 use Closure;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Support\Facades\DB;
@@ -152,7 +153,8 @@ class RegisterClient
                 'password' => $data['password'], // cast "hashed"
             ]);
 
-            $user->assignRole($isSeller ? User::ROLE_SELLER : User::ROLE_CLIENT);
+            // Rôle créé s'il manque (seeder des rôles pas encore lancé en production) : jamais d'erreur 500
+            $user->assignRole(Role::findOrCreate($isSeller ? User::ROLE_SELLER : User::ROLE_CLIENT, 'web'));
 
             if ($isSeller) {
                 self::saveSellerProfile($user, $data);
