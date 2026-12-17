@@ -1,8 +1,4 @@
 {
-  "C:/Users/dughu/immo-pwa/node_modules/plyr/dist/plyr.css": {
-    "file": "assets/plyr-CdavNaTw.css",
-    "src": "C:/Users/dughu/immo-pwa/node_modules/plyr/dist/plyr.css"
-  },
   "__commonjsHelpers-CqkleIqs.js": {
     "file": "assets/_commonjsHelpers-CqkleIqs.js",
     "name": "_commonjsHelpers"
@@ -37,14 +33,9 @@
     "file": "assets/glightbox-B89mwm0B.css",
     "src": "node_modules/glightbox/dist/css/glightbox.min.css"
   },
-  "node_modules/plyr/dist/plyr.css?url": {
-    "file": "assets/plyr-B7qsQ9sn.js",
-    "name": "plyr",
-    "src": "node_modules/plyr/dist/plyr.css?url",
-    "isDynamicEntry": true,
-    "assets": [
-      "assets/plyr-CdavNaTw.css"
-    ]
+  "node_modules/plyr/dist/plyr.css": {
+    "file": "assets/plyr-CdavNaTw.css",
+    "src": "node_modules/plyr/dist/plyr.css"
   },
   "node_modules/plyr/dist/plyr.mjs": {
     "file": "assets/plyr-BuYh08us.js",
@@ -98,12 +89,12 @@
     "isDynamicEntry": true
   },
   "resources/css/app.css": {
-    "file": "assets/app-IjHnjrXU.css",
+    "file": "assets/app-ByAihyJm.css",
     "src": "resources/css/app.css",
     "isEntry": true
   },
   "resources/css/flux.css": {
-    "file": "assets/flux-zK7hOo5x.css",
+    "file": "assets/flux-swP-9oKX.css",
     "src": "resources/css/flux.css",
     "isEntry": true
   },
@@ -121,7 +112,7 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-CWJtvkcD.js",
+    "file": "assets/app-DhqTu40N.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
@@ -133,7 +124,6 @@
       "node_modules/swiper/modules/index.mjs",
       "_glightbox.min-CUOCgBDc.js",
       "node_modules/plyr/dist/plyr.mjs",
-      "node_modules/plyr/dist/plyr.css?url",
       "node_modules/plyr/dist/plyr.svg?url",
       "node_modules/workbox-window/build/workbox-window.prod.es5.mjs"
     ]

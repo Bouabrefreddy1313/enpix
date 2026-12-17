@@ -145,7 +145,25 @@ async function sendSubscription(subscription, method = 'POST') {
 
 export const push = {
     supported() {
-        return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && Boolean(meta('vapid-public-key')) && Boolean(meta('user-id'));
+        return this.reason() === 'ok';
+    },
+
+    /**
+     * Pourquoi le push est (in)disponible sur cet appareil :
+     *  ok | not-logged | in-app (navigateur intégré WhatsApp / Facebook…) | ios-install (iPhone : ajouter à l'écran d'accueil)
+     *  | ios-update (iOS < 16.4) | no-push (navigateur sans Web Push) | no-vapid (clé VAPID absente sur le serveur)
+     */
+    reason() {
+        if (!meta('user-id')) return 'not-logged';
+        if (/FBAN|FBAV|Instagram|WhatsApp|Line\/|Snapchat|TikTok/i.test(navigator.userAgent)) return 'in-app';
+
+        const hasPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+        if (!hasPush && isIos()) return isStandalone() ? 'ios-update' : 'ios-install';
+        if (!hasPush) return 'no-push';
+        if (!meta('vapid-public-key')) return 'no-vapid';
+
+        return 'ok';
     },
 
     /** Demande l'autorisation puis abonne l'appareil (à appeler depuis un clic). */

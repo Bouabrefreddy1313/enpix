@@ -257,6 +257,15 @@
 }
 
 /* =========================================================================
+   Lecteur vidéo (Plyr, galerie des annonces) aux couleurs d'EnPix
+   ========================================================================= */
+:root {
+    --plyr-color-main: #1E5EFF;
+    --plyr-video-control-color: #FFFFFF;
+    --plyr-control-icon-size: 20px;
+}
+
+/* =========================================================================
    Pages d'authentification : champs qui apparaissent en cascade (60 ms d'écart)
    <form class="auth-stagger"> : chaque enfant direct entre à son tour.
    ========================================================================= */

@@ -11,6 +11,17 @@
 @endphp
 
 <div class="space-y-6">
+    {{-- Notifications push impossibles tant que les clés VAPID ne sont pas configurées sur le serveur --}}
+    @unless (config('webpush.vapid.public_key') && config('webpush.vapid.private_key'))
+        <div class="flex items-start gap-3 rounded-2xl border border-warning/30 bg-warning-light px-4 py-3 text-sm text-amber-900" role="alert">
+            @icon('exclamation-triangle', 'outline', 'mt-px size-5 shrink-0')
+            <p>
+                <strong>Notifications push désactivées :</strong> les clés VAPID sont absentes du fichier <code>.env</code> du serveur.
+                En SSH : <code class="rounded bg-white/70 px-1">php artisan webpush:vapid</code> (une seule fois), puis <code class="rounded bg-white/70 px-1">php artisan optimize</code>.
+            </p>
+        </div>
+    @endunless
+
     {{-- ======================= Validation & vendeurs ======================= --}}
     @php $moderation = $this->moderation; @endphp
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">

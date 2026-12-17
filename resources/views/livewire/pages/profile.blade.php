@@ -115,13 +115,13 @@
     <section class="{{ $card }} space-y-5" aria-labelledby="notif-title">
         <h2 id="notif-title" class="font-bold text-navy">Notifications</h2>
 
-        {{-- Push sur cet appareil (même application fermée) --}}
+        {{-- Push sur cet appareil (même application fermée) — message précis selon la raison --}}
         <div x-data="{
                 state: 'loading',
-                ios: /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
-                standalone: window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true,
+                reason: 'ok',
                 async refresh() {
-                    if (! window.immoPush?.supported()) { this.state = 'unsupported'; return; }
+                    this.reason = window.immoPush?.reason() ?? 'no-push';
+                    if (this.reason !== 'ok') { this.state = 'unsupported'; return; }
                     if (Notification.permission === 'denied') { this.state = 'denied'; return; }
                     const registration = await navigator.serviceWorker.ready;
                     this.state = (Notification.permission === 'granted' && await registration.pushManager.getSubscription()) ? 'on' : 'off';
@@ -142,15 +142,28 @@
             <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white text-primary shadow-sm">@icon('device-phone-mobile', 'outline', 'size-5')</span>
             <div class="min-w-0 flex-1 text-sm">
                 <p class="font-semibold text-navy">Sur cet appareil</p>
-                <p class="text-muted" x-show="state === 'on'">Activées : vous êtes prévenu même application fermée.</p>
-                <p class="text-muted" x-show="state === 'off'">Désactivées : activez-les pour être prévenu même application fermée.</p>
-                <p class="text-danger" x-show="state === 'denied'" x-cloak>Bloquées par le navigateur : autorisez-les dans ses réglages (icône cadenas → Notifications).</p>
-                <p class="text-muted" x-show="state === 'unsupported' && ios && ! standalone" x-cloak>
-                    Sur iPhone : touchez <strong>Partager</strong> puis <strong>« Sur l'écran d'accueil »</strong>, ouvrez EnPix depuis l'icône, puis activez les notifications ici.
+                <p class="text-muted" x-show="state === 'loading'">Vérification…</p>
+                <p class="text-muted" x-show="state === 'on'" x-cloak>Activées : vous êtes prévenu même application fermée.</p>
+                <p class="text-muted" x-show="state === 'off'" x-cloak>Désactivées : activez-les pour être prévenu même application fermée.</p>
+                <p class="text-danger" x-show="state === 'denied'" x-cloak>
+                    Vous avez refusé les notifications. Pour les réactiver : <strong>Réglages</strong> du téléphone → <strong>Notifications</strong> → <strong>{{ config('app.name') }}</strong>
+                    (ou, dans Chrome, cadenas à gauche de l'adresse → Notifications → Autoriser), puis revenez ici.
                 </p>
-                <p class="text-muted" x-show="state === 'unsupported' && ! (ios && ! standalone)" x-cloak>Ce navigateur ne permet pas les notifications push.</p>
+                <template x-if="state === 'unsupported'">
+                    <div class="text-muted">
+                        <p x-show="reason === 'ios-install'">
+                            Sur iPhone, les notifications ne fonctionnent qu'avec l'application installée :
+                            dans <strong>Safari</strong>, touchez <strong>Partager</strong> <span aria-hidden="true">⎋</span> puis <strong>« Sur l'écran d'accueil »</strong>,
+                            ouvrez {{ config('app.name') }} depuis la nouvelle icône, puis revenez ici pour les activer.
+                        </p>
+                        <p x-show="reason === 'ios-update'">Votre iPhone doit être en <strong>iOS 16.4 ou plus récent</strong> : Réglages → Général → Mise à jour logicielle.</p>
+                        <p x-show="reason === 'in-app'">Vous êtes dans le navigateur intégré d'une application (WhatsApp, Facebook…). Ouvrez {{ config('app.name') }} dans <strong>Chrome</strong> ou <strong>Safari</strong> pour activer les notifications.</p>
+                        <p x-show="reason === 'no-push'">Ce navigateur ne permet pas les notifications push. Utilisez Chrome, Edge, Firefox ou Safari à jour.</p>
+                        <p x-show="reason === 'no-vapid'">Les notifications push ne sont pas encore disponibles. Vous recevez tout de même vos alertes dans la cloche 🔔 et par e-mail.</p>
+                    </div>
+                </template>
             </div>
-            <x-button size="sm" icon="bell-alert" x-show="state === 'off'" x-on:click="enable()">Activer</x-button>
+            <x-button size="sm" icon="bell-alert" x-show="state === 'off'" x-cloak x-on:click="enable()">Activer</x-button>
             <x-button variant="ghost" size="sm" icon="bell-slash" x-show="state === 'on'" x-cloak x-on:click="disable()">Désactiver</x-button>
         </div>
 

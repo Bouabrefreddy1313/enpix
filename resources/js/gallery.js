@@ -16,11 +16,39 @@ const loadGLightbox = () =>
  * GLightbox utilise window.Plyr s'il existe déjà ; chargé seulement si l'annonce a des vidéos.
  */
 const loadPlyr = () =>
-    Promise.all([import('plyr'), import('plyr/dist/plyr.css?url'), import('../../node_modules/plyr/dist/plyr.svg?url')]).then(([module, css, svg]) => {
+    // La feuille de style est importée ici : GLightbox ne l'injecte PAS quand window.Plyr existe déjà
+    Promise.all([import('plyr'), import('plyr/dist/plyr.css'), import('../../node_modules/plyr/dist/plyr.svg?url')]).then(([module, , svg]) => {
         window.Plyr = module.default;
 
-        return { css: css.default, iconUrl: svg.default };
+        return { iconUrl: svg.default };
     });
+
+/** Lecteur simple et lisible sur mobile : lecture, progression, son, plein écran — libellés en français. */
+const plyrConfig = (iconUrl) => ({
+    iconUrl,
+    controls: ['play-large', 'play', 'progress', 'current-time', 'mute', 'fullscreen'],
+    settings: [],
+    clickToPlay: true,
+    hideControls: true,
+    resetOnEnd: true,
+    ratio: null,
+    fullscreen: { enabled: true, fallback: true, iosNative: true },
+    i18n: {
+        play: 'Lecture',
+        pause: 'Pause',
+        played: 'Lu',
+        buffered: 'Chargé',
+        currentTime: 'Temps écoulé',
+        duration: 'Durée',
+        volume: 'Volume',
+        mute: 'Couper le son',
+        unmute: 'Activer le son',
+        enterFullscreen: 'Plein écran',
+        exitFullscreen: 'Quitter le plein écran',
+        seek: 'Avancer',
+        seekLabel: '{currentTime} sur {duration}',
+    },
+});
 
 export default function gallery(items = []) {
     let lightbox = null;
@@ -46,10 +74,10 @@ export default function gallery(items = []) {
                 lightbox = GLightbox({
                     ...(plyr && {
                         plyr: {
-                            css: plyr.css,
+                            css: '', // déjà chargée par loadPlyr()
                             js: '', // window.Plyr est déjà défini : rien à télécharger
                             // Icônes du lecteur servies par le site (pas de requête vers cdn.plyr.io)
-                            config: { iconUrl: plyr.iconUrl },
+                            config: plyrConfig(plyr.iconUrl),
                         },
                     }),
                     elements: items.map((item) =>
@@ -78,20 +106,49 @@ export default function gallery(items = []) {
 }
 
 /**
- * Bouton "retour" : revient en arrière si l'utilisateur a navigué dans le site,
- * sinon (lien ouvert depuis WhatsApp…) va vers la liste des annonces.
+ * Bouton "retour" : revient à la page précédente si elle fait partie du site, sinon (lien ouvert depuis
+ * WhatsApp, une notification, l'écran d'accueil…) va vers la liste des annonces.
+ *
+ * Filet de sécurité : si history.back() n'a aucun effet (navigateur intégré de WhatsApp / Facebook,
+ * application installée sans historique…), on va quand même vers la page de repli.
  */
-export function goBack(fallbackUrl) {
-    const internalNavs = Number(sessionStorage.getItem('immo:navs') || 0);
-    const sameOriginReferrer = document.referrer && new URL(document.referrer).origin === window.location.origin;
 
-    if (window.history.length > 1 && (internalNavs > 1 || sameOriginReferrer)) {
-        window.history.back();
-    } else {
-        window.Livewire.navigate(fallbackUrl);
-    }
-}
-
+// Navigations wire:navigate effectuées DANS cette page (l'événement est aussi émis au chargement initial)
+let spaNavigations = 0;
 document.addEventListener('livewire:navigated', () => {
-    sessionStorage.setItem('immo:navs', String(Number(sessionStorage.getItem('immo:navs') || 0) + 1));
+    spaNavigations++;
 });
+
+const navigateTo = (url) => (window.Livewire?.navigate ? window.Livewire.navigate(url) : window.location.assign(url));
+
+export function goBack(fallbackUrl) {
+    let sameOriginReferrer = false;
+    try {
+        sameOriginReferrer = Boolean(document.referrer) && new URL(document.referrer).origin === window.location.origin;
+    } catch (e) {
+        sameOriginReferrer = false;
+    }
+
+    const previousIsInternal = spaNavigations > 1 || sameOriginReferrer;
+
+    if (window.history.length <= 1 || !previousIsInternal) {
+        navigateTo(fallbackUrl);
+        return;
+    }
+
+    const before = window.location.href;
+    let moved = false;
+    const markMoved = () => {
+        moved = true;
+    };
+
+    window.addEventListener('popstate', markMoved, { once: true });
+    window.addEventListener('pagehide', markMoved, { once: true });
+    window.history.back();
+
+    setTimeout(() => {
+        window.removeEventListener('popstate', markMoved);
+        window.removeEventListener('pagehide', markMoved);
+        if (!moved && window.location.href === before) navigateTo(fallbackUrl);
+    }, 700);
+}
