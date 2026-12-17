@@ -15,6 +15,10 @@
       "__commonjsHelpers-CqkleIqs.js"
     ]
   },
+  "_media-uploader-BL4baXhp.js": {
+    "file": "assets/media-uploader-BL4baXhp.js",
+    "name": "media-uploader"
+  },
   "_preload-helper-DPi8upcZ.js": {
     "file": "assets/preload-helper-DPi8upcZ.js",
     "name": "preload-helper"
@@ -94,21 +98,22 @@
     "isDynamicEntry": true
   },
   "resources/css/app.css": {
-    "file": "assets/app-BuLsHkEI.css",
+    "file": "assets/app-IjHnjrXU.css",
     "src": "resources/css/app.css",
     "isEntry": true
   },
   "resources/css/flux.css": {
-    "file": "assets/flux-CKn8kWpf.css",
+    "file": "assets/flux-zK7hOo5x.css",
     "src": "resources/css/flux.css",
     "isEntry": true
   },
   "resources/js/admin.js": {
-    "file": "assets/admin-_qZEER6B.js",
+    "file": "assets/admin-yHIwG-tl.js",
     "name": "admin",
     "src": "resources/js/admin.js",
     "isEntry": true,
     "imports": [
+      "_media-uploader-BL4baXhp.js",
       "_preload-helper-DPi8upcZ.js"
     ],
     "dynamicImports": [
@@ -140,6 +145,15 @@
     "isEntry": true,
     "imports": [
       "__commonjsHelpers-CqkleIqs.js"
+    ]
+  },
+  "resources/js/uploader.js": {
+    "file": "assets/uploader-HzYKBSc8.js",
+    "name": "uploader",
+    "src": "resources/js/uploader.js",
+    "isEntry": true,
+    "imports": [
+      "_media-uploader-BL4baXhp.js"
     ]
   }
 }

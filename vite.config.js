@@ -76,6 +76,7 @@ export default defineConfig({
                 'resources/js/app.js',
                 'resources/js/realtime.js',
                 'resources/js/admin.js',
+                'resources/js/uploader.js',
             ],
             refresh: [`resources/views/**/*`],
         }),

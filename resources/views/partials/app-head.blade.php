@@ -40,6 +40,9 @@
     @vite(['resources/js/realtime.js'])
     @if (auth()->user()->isAdmin())
         @vite(['resources/js/admin.js'])
+    @elseif (auth()->user()->isSeller())
+        {{-- Vendeur : envoi des photos et vidéos de ses annonces --}}
+        @vite(['resources/js/uploader.js'])
     @endif
 @endauth
 @livewireStyles
