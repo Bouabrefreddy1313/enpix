@@ -69,6 +69,48 @@ class PropertyShow extends Component
         })->values()->all();
     }
 
+    /* ======================== Suivre l'annonceur ======================== */
+
+    /**
+     * Le bouton « Suivre » n'apparaît que pour une annonce de vendeur (pas de l'agence),
+     * pour un invité ou un client — jamais pour le vendeur lui-même. L'identité n'est jamais montrée.
+     */
+    #[Computed]
+    public function canFollow(): bool
+    {
+        $user = auth()->user();
+
+        return $this->property->user_id !== null
+            && ($user === null || ($user->isClient() && ! $this->property->isOwnedBy($user)))
+            && \App\Models\User::role(\App\Models\User::ROLE_SELLER)->whereKey($this->property->user_id)->exists();
+    }
+
+    #[Computed]
+    public function isFollowing(): bool
+    {
+        return auth()->check()
+            && auth()->user()->followedSellers()->whereKey($this->property->user_id)->exists();
+    }
+
+    public function toggleFollow(): void
+    {
+        if (! auth()->check()) {
+            $this->dispatch('open-auth-modal');
+
+            return;
+        }
+
+        abort_unless($this->canFollow, 403);
+
+        $changes = auth()->user()->followedSellers()->toggle($this->property->user_id);
+        $following = $changes['attached'] !== [];
+        unset($this->isFollowing);
+
+        $this->dispatch('toast',
+            message: $following ? 'C\'est noté : vous serez alerté des nouvelles annonces de cet annonceur.' : 'Vous ne suivez plus cet annonceur.',
+            type: $following ? 'success' : 'info');
+    }
+
     /* ======================== Discuter ======================== */
 
     public function startConversation(ConversationService $conversations): void

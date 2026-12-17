@@ -196,7 +196,7 @@ class PwaTest extends TestCase
 
     public function test_matching_favorites_can_be_disabled(): void
     {
-        config(['immo.push.notify_favorites' => false]);
+        config(['immo.push.new_listing_alerts' => false]);
         Bus::fake([NotifyMatchingFavorites::class]);
 
         Property::factory()->create();

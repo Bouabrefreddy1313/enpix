@@ -65,6 +65,7 @@ class User extends Authenticatable // implements MustVerifyEmail
             'email_verified_at' => 'datetime',
             'last_seen_at' => 'datetime',
             'password' => 'hashed',
+            'notification_preferences' => 'array',
         ];
     }
 
@@ -105,6 +106,18 @@ class User extends Authenticatable // implements MustVerifyEmail
         return $this->hasOne(SellerProfile::class);
     }
 
+    /** Annonceurs (vendeurs) suivis par ce client : alerte à chaque nouvelle annonce. Identité jamais montrée. */
+    public function followedSellers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'seller_follows', 'follower_id', 'seller_id')->withTimestamps();
+    }
+
+    /** Clients qui suivent ce vendeur (le vendeur n'y a jamais accès). */
+    public function followers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'seller_follows', 'seller_id', 'follower_id')->withTimestamps();
+    }
+
     /** Annonces déposées par ce vendeur (ou créées par cet admin). */
     public function properties(): HasMany
     {
@@ -143,6 +156,29 @@ class User extends Authenticatable // implements MustVerifyEmail
     public function isSuspendedSeller(): bool
     {
         return $this->isSeller() && (bool) $this->sellerProfile?->isSuspended();
+    }
+
+    /* ------------------------ Préférences de notification ------------------------ */
+
+    /** Valeurs par défaut : tout est activé, aucune zone choisie. */
+    public const NOTIFICATION_DEFAULTS = [
+        'messages' => true,   // nouveaux messages (push)
+        'followed' => true,   // nouvelle annonce d'un annonceur suivi
+        'zones' => true,      // nouvelle annonce dans mes zones / proche de mes favoris
+        'communes' => [],     // zones surveillées
+        'transaction' => null, // null = location et vente
+    ];
+
+    /** @return array{messages: bool, followed: bool, zones: bool, communes: list<string>, transaction: ?string} */
+    public function notificationPreferences(): array
+    {
+        return array_merge(self::NOTIFICATION_DEFAULTS, (array) $this->notification_preferences);
+    }
+
+    /** L'utilisateur souhaite-t-il ce type de notification ? (messages, followed, zones) */
+    public function wantsNotification(string $type): bool
+    {
+        return (bool) ($this->notificationPreferences()[$type] ?? true);
     }
 
     /** Page d'accueil après connexion selon le rôle. */

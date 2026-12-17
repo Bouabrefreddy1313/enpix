@@ -112,7 +112,112 @@
     @endif
 
     {{-- ======================= Notifications ======================= --}}
-    <x-push-prompt message="Recevez une notification quand l'agence vous répond ou qu'un bien proche de vos favoris est publié." />
+    <section class="{{ $card }} space-y-5" aria-labelledby="notif-title">
+        <h2 id="notif-title" class="font-bold text-navy">Notifications</h2>
+
+        {{-- Push sur cet appareil (même application fermée) --}}
+        <div x-data="{
+                state: 'loading',
+                ios: /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
+                standalone: window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true,
+                async refresh() {
+                    if (! window.immoPush?.supported()) { this.state = 'unsupported'; return; }
+                    if (Notification.permission === 'denied') { this.state = 'denied'; return; }
+                    const registration = await navigator.serviceWorker.ready;
+                    this.state = (Notification.permission === 'granted' && await registration.pushManager.getSubscription()) ? 'on' : 'off';
+                },
+                async enable() {
+                    this.state = 'loading';
+                    const result = await window.immoPush.enable();
+                    if (result === 'granted') window.toast?.('Notifications activées sur cet appareil.');
+                    await this.refresh();
+                },
+                async disable() {
+                    this.state = 'loading';
+                    await window.immoPush.disable();
+                    window.toast?.('Notifications désactivées sur cet appareil.', 'info');
+                    await this.refresh();
+                },
+            }" x-init="refresh()" class="flex flex-wrap items-center gap-3 rounded-xl bg-page p-3">
+            <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white text-primary shadow-sm">@icon('device-phone-mobile', 'outline', 'size-5')</span>
+            <div class="min-w-0 flex-1 text-sm">
+                <p class="font-semibold text-navy">Sur cet appareil</p>
+                <p class="text-muted" x-show="state === 'on'">Activées : vous êtes prévenu même application fermée.</p>
+                <p class="text-muted" x-show="state === 'off'">Désactivées : activez-les pour être prévenu même application fermée.</p>
+                <p class="text-danger" x-show="state === 'denied'" x-cloak>Bloquées par le navigateur : autorisez-les dans ses réglages (icône cadenas → Notifications).</p>
+                <p class="text-muted" x-show="state === 'unsupported' && ios && ! standalone" x-cloak>
+                    Sur iPhone : touchez <strong>Partager</strong> puis <strong>« Sur l'écran d'accueil »</strong>, ouvrez EnPix depuis l'icône, puis activez les notifications ici.
+                </p>
+                <p class="text-muted" x-show="state === 'unsupported' && ! (ios && ! standalone)" x-cloak>Ce navigateur ne permet pas les notifications push.</p>
+            </div>
+            <x-button size="sm" icon="bell-alert" x-show="state === 'off'" x-on:click="enable()">Activer</x-button>
+            <x-button variant="ghost" size="sm" icon="bell-slash" x-show="state === 'on'" x-cloak x-on:click="disable()">Désactiver</x-button>
+        </div>
+
+        {{-- Que recevoir ? --}}
+        <div class="space-y-1">
+            @foreach (array_filter([
+                ['notifyMessages', 'chat-bubble-left-right', 'Nouveaux messages', 'Quand l\'équipe '.config('app.name').' vous répond.'],
+                $user->isClient() ? ['notifyFollowed', 'user-plus', 'Annonceurs suivis', 'Quand un annonceur que vous suivez publie un bien.'] : null,
+                $user->isClient() ? ['notifyZones', 'map-pin', 'Nouveaux biens dans mes zones', 'Dans les communes choisies ci-dessous, ou proches de vos favoris.'] : null,
+            ]) as [$model, $icon, $title, $text])
+                <label class="flex cursor-pointer items-center gap-3 rounded-xl px-1 py-2.5">
+                    <span class="text-primary">@icon($icon, 'outline', 'size-5')</span>
+                    <span class="min-w-0 flex-1">
+                        <span class="block text-sm font-semibold text-navy">{{ $title }}</span>
+                        <span class="block text-xs text-muted">{{ $text }}</span>
+                    </span>
+                    <input type="checkbox" wire:model.live="{{ $model }}" class="peer sr-only">
+                    <span class="relative h-7 w-12 shrink-0 rounded-full bg-slate-200 transition-colors after:absolute after:top-0.5 after:left-0.5 after:size-6 after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:bg-primary peer-checked:after:translate-x-5 peer-focus-visible:ring-4 peer-focus-visible:ring-primary/20" aria-hidden="true"></span>
+                </label>
+            @endforeach
+        </div>
+
+        {{-- Zones surveillées --}}
+        @if ($notifyZones && $user->isClient())
+            <fieldset class="space-y-3">
+                <legend class="text-sm font-semibold text-navy">Mes zones <span class="font-normal text-muted">· {{ count($alertCommunes) }} sélectionnée(s)</span></legend>
+                <div class="flex flex-wrap gap-2">
+                    @foreach (config('immo.communes') as $commune)
+                        <label class="cursor-pointer">
+                            <input type="checkbox" wire:model.live="alertCommunes" value="{{ $commune }}" class="peer sr-only">
+                            <span class="inline-flex rounded-full border border-line px-3 py-1.5 text-sm text-navy transition peer-checked:border-primary peer-checked:bg-primary peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-primary/30">{{ $commune }}</span>
+                        </label>
+                    @endforeach
+                </div>
+                <div class="inline-flex gap-1 rounded-xl bg-page p-1" role="radiogroup" aria-label="Type de transaction">
+                    @foreach (['' => 'Location et vente', 'location' => 'Location', 'vente' => 'Vente'] as $value => $label)
+                        <label class="cursor-pointer">
+                            <input type="radio" wire:model.live="alertTransaction" value="{{ $value }}" class="peer sr-only">
+                            <span class="block rounded-lg px-3 py-1.5 text-sm font-semibold text-muted transition peer-checked:bg-white peer-checked:text-primary peer-checked:shadow-sm">{{ $label }}</span>
+                        </label>
+                    @endforeach
+                </div>
+                @error('alertCommunes')<p class="text-sm text-danger">{{ $message }}</p>@enderror
+            </fieldset>
+        @endif
+
+        {{-- Annonceurs suivis (identité jamais affichée) --}}
+        @if ($this->follows->isNotEmpty())
+            <div class="space-y-2">
+                <p class="text-sm font-semibold text-navy">Annonceurs suivis</p>
+                @foreach ($this->follows as $follow)
+                    <div wire:key="follow-{{ $follow['id'] }}" class="flex items-center gap-3 rounded-xl border border-line px-3 py-2.5">
+                        <span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-light text-primary">@icon('home-modern', 'outline', 'size-5')</span>
+                        <div class="min-w-0 flex-1 text-sm">
+                            @if ($follow['latest'])
+                                <a href="{{ route('properties.show', $follow['latest']) }}" wire:navigate class="block truncate font-semibold text-navy hover:text-primary">Dernière annonce : {{ $follow['latest']->title }}</a>
+                            @else
+                                <p class="font-semibold text-navy">Annonceur suivi</p>
+                            @endif
+                            <p class="text-xs text-muted">{{ $follow['count'] }} annonce(s) en ligne · suivi depuis {{ $follow['since']->translatedFormat('j M Y') }}</p>
+                        </div>
+                        <x-button variant="ghost" size="sm" wire:click="unfollow({{ $follow['id'] }})">Ne plus suivre</x-button>
+                    </div>
+                @endforeach
+            </div>
+        @endif
+    </section>
 
     {{-- ======================= Session & compte ======================= --}}
     <section class="{{ $card }} space-y-3" aria-label="Compte">

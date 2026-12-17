@@ -28,7 +28,8 @@ class NewMessageReceived extends AppNotification
     {
         $channels = ['database'];
 
-        if ($notifiable->pushSubscriptions()->exists()) {
+        // Push : si l'appareil est abonné et que l'utilisateur n'a pas coupé les notifications de messages
+        if ($notifiable->wantsNotification('messages') && $notifiable->pushSubscriptions()->exists()) {
             $channels[] = WebPushChannel::class;
         }
 

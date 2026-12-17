@@ -314,6 +314,26 @@
                     </button>
                 </section>
 
+                {{-- Alertes : suivre l'annonceur (identité jamais affichée) --}}
+                @if ($this->canFollow)
+                    <section class="flex items-center gap-3 rounded-2xl bg-card p-4 shadow-sm ring-1 ring-line/60 lg:p-5" aria-label="Alertes">
+                        <span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary-light text-primary">@icon('bell-alert', 'outline', 'size-6')</span>
+                        <p class="min-w-0 flex-1 text-sm text-navy">
+                            <span class="block font-semibold">Ses prochaines annonces vous intéressent ?</span>
+                            <span class="text-muted">Recevez une notification dès que cet annonceur publie un nouveau bien.</span>
+                        </p>
+                        @if ($this->isFollowing)
+                            <x-button variant="outline" size="sm" icon="check" wire:click="toggleFollow" loading="toggleFollow" aria-pressed="true">Suivi</x-button>
+                        @else
+                            <x-button size="sm" icon="plus" wire:click="toggleFollow" loading="toggleFollow" aria-pressed="false">Suivre</x-button>
+                        @endif
+                    </section>
+                    @if ($this->isFollowing)
+                        {{-- Pour être prévenu même application fermée --}}
+                        <x-push-prompt message="Activez les notifications pour être prévenu même application fermée." />
+                    @endif
+                @endif
+
                 {{-- Vidéos --}}
                 @if ($videos->isNotEmpty())
                     <section aria-labelledby="videos-title" class="rounded-2xl bg-card p-4 shadow-sm ring-1 ring-line/60 lg:p-5">

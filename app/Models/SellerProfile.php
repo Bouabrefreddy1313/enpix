@@ -51,8 +51,11 @@ class SellerProfile extends Model
     /** Nom affiché à l'admin : agence ou nom du particulier. */
     public function displayName(): string
     {
-        return $this->type === SellerType::Agence && filled($this->agency_name)
-            ? $this->agency_name
-            : (string) $this->user?->name;
+        if ($this->type === SellerType::Agence && filled($this->agency_name)) {
+            return $this->agency_name;
+        }
+
+        // Sans chargement paresseux : relation déjà chargée, sinon lecture directe du nom
+        return (string) ($this->relationLoaded('user') ? $this->user?->name : $this->user()->value('name'));
     }
 }

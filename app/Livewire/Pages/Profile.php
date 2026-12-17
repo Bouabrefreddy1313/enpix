@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Pages;
 
+use App\Models\Property;
 use App\Models\User;
 use App\Services\AccountService;
 use App\Support\PhoneNumber;
@@ -42,6 +43,19 @@ class Profile extends Component
 
     public string $whatsapp = '';
 
+    /** Préférences de notification (voir User::NOTIFICATION_DEFAULTS). */
+    public bool $notifyMessages = true;
+
+    public bool $notifyFollowed = true;
+
+    public bool $notifyZones = true;
+
+    /** @var list<string> communes surveillées */
+    public array $alertCommunes = [];
+
+    /** '' = location et vente */
+    public string $alertTransaction = '';
+
     /** Confirmation de la suppression du compte. */
     public string $deletePassword = '';
 
@@ -49,6 +63,15 @@ class Profile extends Component
     {
         $user = auth()->user();
         $this->authorize('update', $user);
+
+        $prefs = $user->notificationPreferences();
+        $this->fill([
+            'notifyMessages' => (bool) $prefs['messages'],
+            'notifyFollowed' => (bool) $prefs['followed'],
+            'notifyZones' => (bool) $prefs['zones'],
+            'alertCommunes' => array_values((array) $prefs['communes']),
+            'alertTransaction' => (string) $prefs['transaction'],
+        ]);
 
         if ($profile = $user->sellerProfile) {
             $this->fill([
@@ -155,6 +178,82 @@ class Profile extends Component
             'conversations' => \App\Models\Conversation::query()->forClient($user)->count(),
             'unread' => (int) \App\Models\Conversation::query()->forClient($user)->sum('client_unread_count'),
         ];
+    }
+
+    /* ======================== Notifications ======================== */
+
+    /** Enregistrement automatique à chaque changement de préférence. */
+    public function updated(string $name): void
+    {
+        if (in_array($name, ['notifyMessages', 'notifyFollowed', 'notifyZones', 'alertTransaction'], true) || str_starts_with($name, 'alertCommunes')) {
+            $this->savePreferences();
+        }
+    }
+
+    public function savePreferences(): void
+    {
+        $data = $this->validate([
+            'notifyMessages' => ['boolean'],
+            'notifyFollowed' => ['boolean'],
+            'notifyZones' => ['boolean'],
+            'alertCommunes' => ['array', 'max:15'],
+            'alertCommunes.*' => ['string', \Illuminate\Validation\Rule::in(config('immo.communes'))],
+            'alertTransaction' => ['nullable', \Illuminate\Validation\Rule::in(['', 'location', 'vente'])],
+        ], [], ['alertCommunes' => 'zones', 'alertCommunes.*' => 'zone']);
+
+        auth()->user()->forceFill(['notification_preferences' => [
+            'messages' => $data['notifyMessages'],
+            'followed' => $data['notifyFollowed'],
+            'zones' => $data['notifyZones'],
+            'communes' => array_values(array_unique($data['alertCommunes'])),
+            'transaction' => $data['alertTransaction'] ?: null,
+        ]])->save();
+
+        $this->dispatch('toast', message: 'Préférences de notification enregistrées.');
+    }
+
+    /**
+     * Annonceurs suivis : jamais leur nom ni leurs coordonnées, seulement leurs annonces en ligne.
+     *
+     * @return Collection<int, array{id: int, since: \Illuminate\Support\Carbon, count: int, latest: ?Property}>
+     */
+    #[Computed]
+    public function follows(): Collection
+    {
+        $follows = \Illuminate\Support\Facades\DB::table('seller_follows')
+            ->where('follower_id', auth()->id())
+            ->latest()
+            ->limit(30)
+            ->get(['id', 'seller_id', 'created_at']);
+
+        if ($follows->isEmpty()) {
+            return collect();
+        }
+
+        $listings = Property::query()->published()
+            ->whereIn('user_id', $follows->pluck('seller_id'))
+            ->latest('published_at')
+            ->get(['id', 'user_id', 'title', 'slug', 'commune', 'price', 'price_period', 'transaction'])
+            ->groupBy('user_id');
+
+        return $follows->map(fn ($follow) => [
+            'id' => (int) $follow->id,
+            'since' => \Illuminate\Support\Carbon::parse($follow->created_at),
+            'count' => $listings->get($follow->seller_id)?->count() ?? 0,
+            'latest' => $listings->get($follow->seller_id)?->first(),
+        ]);
+    }
+
+    /** Ne plus suivre (par l'identifiant du suivi, jamais celui du vendeur). */
+    public function unfollow(int $followId): void
+    {
+        \Illuminate\Support\Facades\DB::table('seller_follows')
+            ->where('id', $followId)
+            ->where('follower_id', auth()->id())
+            ->delete();
+
+        unset($this->follows);
+        $this->dispatch('toast', message: 'Vous ne suivez plus cet annonceur.', type: 'info');
     }
 
     /* ======================== Profil vendeur ======================== */

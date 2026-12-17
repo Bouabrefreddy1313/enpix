@@ -45,6 +45,8 @@ return [
 
     'push' => [
         'notify_favorites' => (bool) env('PUSH_NOTIFY_FAVORITES', true),
+        // Alertes « nouvelle annonce » : annonceurs suivis, zones surveillées, biens proches des favoris
+        'new_listing_alerts' => (bool) env('PUSH_NEW_LISTING_ALERTS', env('PUSH_NOTIFY_FAVORITES', true)),
     ],
 
     /*

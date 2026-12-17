@@ -4,43 +4,63 @@ namespace App\Notifications;
 
 use App\Models\Property;
 use App\Models\User;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Str;
-use NotificationChannels\WebPush\WebPushChannel;
 use NotificationChannels\WebPush\WebPushMessage;
 
 /**
- * Notification push (optionnelle) : nouvelle annonce semblable aux favoris du client
- * (même commune, même type, même transaction). Voir App\Jobs\NotifyMatchingFavorites.
+ * Nouvelle annonce publiée qui intéresse un client (voir App\Jobs\NotifyMatchingFavorites) :
+ *  - followed  : un annonceur qu'il suit a publié (son identité n'est JAMAIS révélée) ;
+ *  - zone      : dans une commune qu'il surveille ;
+ *  - favorites : semblable à ses favoris (même commune, type et transaction).
+ * Cloche + push (même application fermée) ; pas d'e-mail.
  */
-class MatchingPropertyPublished extends Notification implements ShouldQueue
+class MatchingPropertyPublished extends AppNotification
 {
-    use Queueable;
+    public const REASONS = ['followed', 'zone', 'favorites'];
 
-    public function __construct(public Property $property) {}
+    public function __construct(public Property $property, public string $reason = 'favorites') {}
 
+    /** @return list<string> */
     public function via(User $notifiable): array
     {
-        return [WebPushChannel::class];
+        return array_merge(['database'], $this->pushChannels($notifiable));
+    }
+
+    public function title(User $notifiable): string
+    {
+        return match ($this->reason) {
+            'followed' => 'Nouvelle annonce d\'un annonceur que vous suivez',
+            'zone' => 'Nouveau bien à '.$this->property->commune,
+            default => 'Nouveau bien pour vous à '.$this->property->commune,
+        };
+    }
+
+    public function body(User $notifiable): string
+    {
+        return Str::limit($this->property->title, 70).' — '.$this->property->formatted_price;
+    }
+
+    public function url(User $notifiable): string
+    {
+        return route('properties.show', $this->property).'?utm_source=push';
+    }
+
+    public function icon(): string
+    {
+        return $this->reason === 'followed' ? 'user-plus' : 'map-pin';
+    }
+
+    public function pushTag(): string
+    {
+        return 'property-'.$this->property->id;
     }
 
     public function toWebPush(User $notifiable, Notification $notification): WebPushMessage
     {
-        $p = $this->property;
+        $message = parent::toWebPush($notifiable, $notification);
 
-        $message = (new WebPushMessage)
-            ->title('Nouveau bien pour vous à '.$p->commune)
-            ->body(Str::limit($p->title, 70).' — '.$p->formatted_price)
-            ->icon('/icons/icon-192.png')
-            ->badge('/icons/badge-96.png')
-            ->tag('property-'.$p->id)
-            ->lang('fr')
-            ->data(['url' => route('properties.show', $p).'?utm_source=push'])
-            ->options(['TTL' => 3 * 86400, 'urgency' => 'normal']);
-
-        if ($image = $p->coverUrl('og') ?? $p->coverUrl('card')) {
+        if ($image = $this->property->coverUrl('og') ?? $this->property->coverUrl('card')) {
             $message->image($image);
         }
 

@@ -55,7 +55,7 @@ class Index extends Component
         $count = fn (string $status) => fn (Builder $q) => $q->where('status', $status);
 
         return User::role(User::ROLE_SELLER)
-            ->with('sellerProfile')
+            ->with('sellerProfile.user:id,name')
             ->withCount([
                 'properties as published_count' => $count('publie'),
                 'properties as pending_count' => $count('en_attente'),

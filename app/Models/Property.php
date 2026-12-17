@@ -135,7 +135,7 @@ class Property extends Model implements HasMedia
 
     protected static function notifyMatchingFavorites(Property $property): void
     {
-        if (config('immo.push.notify_favorites')) {
+        if (config('immo.push.new_listing_alerts')) {
             \App\Jobs\NotifyMatchingFavorites::dispatch($property->id)->afterCommit();
         }
     }
