@@ -1,0 +1,32 @@
+/*
+ * CSS du site (public + admin). Volontairement SANS Flux : la feuille de style Flux et les classes
+ * de ses composants ne sont utilisées que par les pages du starter kit (voir flux.css).
+ * Tailwind ne génère que les classes trouvées dans les fichiers listés par @source.
+ */
+@import 'tailwindcss';
+@import './theme.css';
+
+@plugin '@tailwindcss/forms' {
+    strategy: 'class';
+}
+
+@source "../views/components/*.blade.php";
+@source "../views/components/icons";
+@source "../views/components/auth";
+@source "../views/layouts";
+@source "../views/partials";
+@source "../views/livewire/pages";
+@source "../views/livewire/conversations";
+@source "../views/livewire/admin";
+@source "../views/livewire/home";
+@source "../views/livewire/placeholders";
+@source "../views/livewire/auth";
+@source "../views/legal";
+@source "../views/offline.blade.php";
+@source "../js";
+@source "../../app";
+/* Classes des icônes Heroicons (rendues via App\Support\Icon) */
+@source "../../vendor/livewire/flux/stubs/resources/views/flux/icon/home.blade.php";
+/* Pagination Livewire / Laravel */
+@source "../../vendor/livewire/livewire/src/Features/SupportPagination/views";
+@source "../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views";

@@ -1,0 +1,61 @@
+<IfModule mod_rewrite.c>
+    <IfModule mod_negotiation.c>
+        Options -MultiViews -Indexes
+    </IfModule>
+
+    RewriteEngine On
+
+    # Handle Authorization Header
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Redirect Trailing Slashes If Not A Folder...
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_URI} (.+)/$
+    RewriteRule ^ %1 [L,R=301]
+
+    # Send Requests To Front Controller...
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^ index.php [L]
+</IfModule>
+
+# ---------------------------------------------------------------------
+#  EnPix : performances (Apache / LiteSpeed, ex. Hostinger)
+#  Chaque bloc est ignoré si le module n'est pas disponible.
+# ---------------------------------------------------------------------
+
+# Compression (LiteSpeed sur Hostinger ajoute aussi Brotli automatiquement)
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/css text/xml application/javascript application/json image/svg+xml application/manifest+json
+</IfModule>
+<IfModule mod_brotli.c>
+    AddOutputFilterByType BROTLI_COMPRESS text/html text/plain text/css text/xml application/javascript application/json image/svg+xml application/manifest+json
+</IfModule>
+
+<IfModule mod_mime.c>
+    AddType application/manifest+json .webmanifest
+    AddType font/woff2 .woff2
+    AddType image/webp .webp
+</IfModule>
+
+# Cache navigateur
+<IfModule mod_headers.c>
+    # Fichiers versionnés par Vite et police locale : 1 an, immuables
+    <If "%{REQUEST_URI} =~ m#^/(build/assets|fonts)/#">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </If>
+    # Images statiques et photos des annonces : 30 jours
+    <ElseIf "%{REQUEST_URI} =~ m#^/(images|storage)/#">
+        Header set Cache-Control "public, max-age=2592000"
+    </ElseIf>
+    # Icônes et écrans de démarrage : 7 jours
+    <ElseIf "%{REQUEST_URI} =~ m#^/(icons|splash|screenshots)/#">
+        Header set Cache-Control "public, max-age=604800"
+    </ElseIf>
+    # Service worker et manifest : toujours revalidés
+    <ElseIf "%{REQUEST_URI} =~ m#^/(sw\.js|build/manifest\.webmanifest)$#">
+        Header set Cache-Control "no-cache"
+        Header set Service-Worker-Allowed "/"
+    </ElseIf>
+</IfModule>

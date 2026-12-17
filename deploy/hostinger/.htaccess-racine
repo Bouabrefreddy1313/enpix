@@ -1,0 +1,21 @@
+# =====================================================================
+#  ImmoPWA — Hostinger (ou tout hébergement Apache/LiteSpeed)
+#  À utiliser UNIQUEMENT si la racine web ne peut pas pointer sur /public :
+#  renommer en ".htaccess" et placer à la RACINE du projet (public_html).
+#  Toutes les requêtes sont redirigées vers /public ; rien d'autre n'est accessible.
+# =====================================================================
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # HTTPS obligatoire (PWA, notifications push)
+    RewriteCond %{HTTPS} off
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+# Fichiers sensibles jamais servis
+<FilesMatch "^(\.env.*|composer\.(json|lock)|package(-lock)?\.json|artisan|phpunit\.xml|vite\.config\.js)$">
+    Require all denied
+</FilesMatch>
+Options -Indexes

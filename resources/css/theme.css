@@ -1,0 +1,315 @@
+/*
+ * EnPix — thème partagé (tokens, base, utilitaires, animations).
+ * Importé par app.css (site + admin) et flux.css (pages du starter kit : connexion, réglages).
+ */
+
+/* =========================================================================
+   Police locale (Plus Jakarta Sans variable, woff2) — plus de requête vers Google Fonts
+   ========================================================================= */
+@font-face {
+    font-family: 'Plus Jakarta Sans';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 200 800;
+    src: url('/fonts/plus-jakarta-sans-latin.woff2') format('woff2-variations');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: 'Plus Jakarta Sans';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 200 800;
+    src: url('/fonts/plus-jakarta-sans-latin-ext.woff2') format('woff2-variations');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* =========================================================================
+   EnPix — Design tokens
+   ========================================================================= */
+@theme {
+    --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+
+    /* Marque */
+    --color-primary: #1E5EFF;
+    --color-primary-hover: #1749CC;
+    --color-primary-light: #E8EFFF;
+    --color-navy: #0B1F44;
+
+    /* Surfaces & texte */
+    --color-page: #F5F8FF;
+    --color-card: #FFFFFF;
+    --color-muted: #64748B;
+    --color-line: #E2E8F0;
+
+    /* États */
+    --color-success: #16A34A;
+    --color-success-light: #DCFCE7;
+    --color-warning: #F59E0B;
+    --color-warning-light: #FEF3C7;
+    --color-danger: #DC2626;
+    --color-danger-light: #FEE2E2;
+
+    /* Starter kit (Flux) — conservés */
+    --color-zinc-50: #fafafa;
+    --color-zinc-100: #f5f5f5;
+    --color-zinc-200: #e5e5e5;
+    --color-zinc-300: #d4d4d4;
+    --color-zinc-400: #a3a3a3;
+    --color-zinc-500: #737373;
+    --color-zinc-600: #525252;
+    --color-zinc-700: #404040;
+    --color-zinc-800: #262626;
+    --color-zinc-900: #171717;
+    --color-zinc-950: #0a0a0a;
+
+    --color-accent: var(--color-primary);
+    --color-accent-content: var(--color-primary);
+    --color-accent-foreground: var(--color-white);
+
+    /* Animations */
+    --animate-page-in: page-in 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    --animate-indicator-in: indicator-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    --animate-toast-in: toast-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    --animate-shimmer: shimmer 1.4s ease-in-out infinite;
+    --animate-heart-pop: heart-pop 450ms cubic-bezier(0.17, 0.89, 0.32, 1.49) both;
+
+    /* "to" en transform:none : sinon <main> deviendrait le bloc conteneur des éléments position:fixed */
+    @keyframes page-in {
+        from { opacity: 0; transform: translateY(8px); }
+        to { opacity: 1; transform: none; }
+    }
+
+    @keyframes indicator-in {
+        from { opacity: 0; transform: scaleX(0); }
+        to { opacity: 1; transform: scaleX(1); }
+    }
+
+    @keyframes toast-in {
+        from { opacity: 0; transform: translateY(16px) scale(0.98); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    @keyframes heart-pop {
+        0% { transform: scale(1); }
+        35% { transform: scale(1.35); }
+        65% { transform: scale(0.9); }
+        100% { transform: scale(1); }
+    }
+
+    --animate-fade-up: fade-up 400ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    --animate-shake: shake 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    --animate-envelope: envelope 2.4s ease-in-out infinite;
+
+    @keyframes fade-up {
+        from { opacity: 0; transform: translateY(16px); }
+        to { opacity: 1; transform: none; }
+    }
+
+    @keyframes shake {
+        10%, 90% { transform: translateX(-1px); }
+        20%, 80% { transform: translateX(3px); }
+        30%, 50%, 70% { transform: translateX(-6px); }
+        40%, 60% { transform: translateX(6px); }
+    }
+
+    @keyframes envelope {
+        0%, 100% { transform: translateY(0) rotate(0); }
+        25% { transform: translateY(-6px) rotate(-4deg); }
+        50% { transform: translateY(0) rotate(0); }
+        75% { transform: translateY(-3px) rotate(3deg); }
+    }
+
+    @keyframes shimmer {
+        0% { background-position: 200% 0; }
+        100% { background-position: -200% 0; }
+    }
+}
+
+@layer theme {
+    .dark {
+        --color-accent: var(--color-white);
+        --color-accent-content: var(--color-white);
+        --color-accent-foreground: var(--color-neutral-800);
+    }
+}
+
+/* =========================================================================
+   Base — comportement "application mobile"
+   ========================================================================= */
+@layer base {
+    *,
+    ::after,
+    ::before,
+    ::backdrop,
+    ::file-selector-button {
+        border-color: var(--color-line, currentColor);
+    }
+
+    html {
+        -webkit-text-size-adjust: 100%;
+        -webkit-tap-highlight-color: transparent;
+        /* Supprime le zoom au double tap tout en gardant le pinch-zoom (accessibilité) */
+        touch-action: manipulation;
+        overscroll-behavior-y: contain;
+        scroll-behavior: smooth;
+    }
+
+    body {
+        overscroll-behavior-y: contain;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+    }
+
+    a,
+    button,
+    [role='button'],
+    label,
+    summary {
+        -webkit-tap-highlight-color: transparent;
+        touch-action: manipulation;
+    }
+
+    [x-cloak] {
+        display: none !important;
+    }
+}
+
+/* =========================================================================
+   Utilitaires maison
+   ========================================================================= */
+
+/* Effet "press" au tap */
+@utility press {
+    transition-property: transform, box-shadow, background-color, border-color, color;
+    transition-duration: 150ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+
+    &:active:not(:disabled) {
+        transform: scale(0.97);
+    }
+}
+
+/* Bloc de chargement animé */
+@utility skeleton {
+    border-radius: var(--radius-lg);
+    background-color: #EEF2F7;
+    background-image: linear-gradient(90deg, #EEF2F7 0%, #F8FAFD 50%, #EEF2F7 100%);
+    background-size: 200% 100%;
+    animation: var(--animate-shimmer);
+}
+
+/* Espacements liés au header fixe et à la barre d'onglets (safe-area iOS) */
+@utility safe-top {
+    padding-top: env(safe-area-inset-top);
+}
+
+@utility safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom);
+}
+
+@utility pt-header {
+    padding-top: calc(4rem + env(safe-area-inset-top));
+}
+
+@utility pb-tabbar {
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+}
+
+@utility bottom-toast {
+    bottom: calc(5.25rem + env(safe-area-inset-bottom));
+}
+
+/* Bouton flottant (WhatsApp) au-dessus de la barre d'onglets */
+@utility bottom-fab {
+    bottom: calc(5.5rem + env(safe-area-inset-bottom));
+}
+
+@utility no-scrollbar {
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+        display: none;
+    }
+}
+
+/* =========================================================================
+   Apparition au scroll (directive Alpine x-reveal)
+   La classe .js est posée sur <html> dès le <head> : sans JS, rien n'est masqué.
+   ========================================================================= */
+.js [x-reveal] {
+    opacity: 0;
+    transform: translateY(14px);
+    transition: opacity 300ms ease-out, transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: opacity, transform;
+}
+
+.js [x-reveal].is-revealed {
+    opacity: 1;
+    transform: none;
+}
+
+/* Barre de progression wire:navigate */
+#nprogress .bar {
+    height: 3px !important;
+}
+
+/* =========================================================================
+   Pages d'authentification : champs qui apparaissent en cascade (60 ms d'écart)
+   <form class="auth-stagger"> : chaque enfant direct entre à son tour.
+   ========================================================================= */
+.auth-stagger > * {
+    animation: var(--animate-fade-up);
+}
+
+.auth-stagger > :nth-child(2) { animation-delay: 60ms; }
+.auth-stagger > :nth-child(3) { animation-delay: 120ms; }
+.auth-stagger > :nth-child(4) { animation-delay: 180ms; }
+.auth-stagger > :nth-child(5) { animation-delay: 240ms; }
+.auth-stagger > :nth-child(6) { animation-delay: 300ms; }
+.auth-stagger > :nth-child(7) { animation-delay: 360ms; }
+.auth-stagger > :nth-child(8) { animation-delay: 420ms; }
+.auth-stagger > :nth-child(n + 9) { animation-delay: 480ms; }
+
+/* =========================================================================
+   Accessibilité : réduire les animations
+   ========================================================================= */
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+
+    *,
+    ::before,
+    ::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+
+    .js [x-reveal] {
+        opacity: 1;
+        transform: none;
+    }
+
+    .press:active:not(:disabled) {
+        transform: none;
+    }
+
+    .skeleton {
+        animation: none;
+    }
+
+    .swiper-wrapper {
+        transition-duration: 0ms !important;
+    }
+}
+
+/* Swiper (carrousel "À la une") */
+.swiper {
+    --swiper-pagination-color: var(--color-primary);
+    --swiper-pagination-bullet-inactive-color: var(--color-muted);
+    --swiper-pagination-bullet-inactive-opacity: 0.3;
+}

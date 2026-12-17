@@ -1,0 +1,1 @@
+<svg {{ $attributes->merge(['class' => 'size-5']) }} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6M3 18h18M3 18v2m18-2v2M5 10V7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3M9 10V8.5h6V10"/></svg>

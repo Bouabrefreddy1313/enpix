@@ -1,0 +1,110 @@
+{
+  "__commonjsHelpers-CqkleIqs.js": {
+    "file": "assets/_commonjsHelpers-CqkleIqs.js",
+    "name": "_commonjsHelpers"
+  },
+  "_glightbox.min-CUOCgBDc.js": {
+    "file": "assets/glightbox.min-CUOCgBDc.js",
+    "name": "glightbox.min",
+    "isDynamicEntry": true,
+    "imports": [
+      "__commonjsHelpers-CqkleIqs.js"
+    ]
+  },
+  "_preload-helper-DPi8upcZ.js": {
+    "file": "assets/preload-helper-DPi8upcZ.js",
+    "name": "preload-helper"
+  },
+  "_utils-B0plx9lX.js": {
+    "file": "assets/utils-B0plx9lX.js",
+    "name": "utils"
+  },
+  "node_modules/chart.js/auto/auto.js": {
+    "file": "assets/auto-Cr-8jRlb.js",
+    "name": "auto",
+    "src": "node_modules/chart.js/auto/auto.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/glightbox/dist/css/glightbox.min.css": {
+    "file": "assets/glightbox-B89mwm0B.css",
+    "src": "node_modules/glightbox/dist/css/glightbox.min.css"
+  },
+  "node_modules/swiper/modules/index.mjs": {
+    "file": "assets/modules-Dpj3RQm4.js",
+    "name": "modules",
+    "src": "node_modules/swiper/modules/index.mjs",
+    "isDynamicEntry": true,
+    "imports": [
+      "_utils-B0plx9lX.js"
+    ]
+  },
+  "node_modules/swiper/modules/pagination.css": {
+    "file": "assets/pagination-DE0q59Ew.css",
+    "src": "node_modules/swiper/modules/pagination.css"
+  },
+  "node_modules/swiper/swiper.css": {
+    "file": "assets/swiper-vL0Q9Dr-.css",
+    "src": "node_modules/swiper/swiper.css"
+  },
+  "node_modules/swiper/swiper.mjs": {
+    "file": "assets/swiper-BSOjJ1eA.js",
+    "name": "swiper",
+    "src": "node_modules/swiper/swiper.mjs",
+    "isDynamicEntry": true,
+    "imports": [
+      "_utils-B0plx9lX.js"
+    ]
+  },
+  "node_modules/workbox-window/build/workbox-window.prod.es5.mjs": {
+    "file": "assets/workbox-window.prod.es5-BqEJf4Xk.js",
+    "name": "workbox-window.prod.es5",
+    "src": "node_modules/workbox-window/build/workbox-window.prod.es5.mjs",
+    "isDynamicEntry": true
+  },
+  "resources/css/app.css": {
+    "file": "assets/app-BUdHEBXq.css",
+    "src": "resources/css/app.css",
+    "isEntry": true
+  },
+  "resources/css/flux.css": {
+    "file": "assets/flux-C0fsz3j3.css",
+    "src": "resources/css/flux.css",
+    "isEntry": true
+  },
+  "resources/js/admin.js": {
+    "file": "assets/admin-DA_76ROl.js",
+    "name": "admin",
+    "src": "resources/js/admin.js",
+    "isEntry": true,
+    "imports": [
+      "_preload-helper-DPi8upcZ.js"
+    ],
+    "dynamicImports": [
+      "node_modules/chart.js/auto/auto.js"
+    ]
+  },
+  "resources/js/app.js": {
+    "file": "assets/app-CSJxNBae.js",
+    "name": "app",
+    "src": "resources/js/app.js",
+    "isEntry": true,
+    "imports": [
+      "_preload-helper-DPi8upcZ.js"
+    ],
+    "dynamicImports": [
+      "node_modules/swiper/swiper.mjs",
+      "node_modules/swiper/modules/index.mjs",
+      "_glightbox.min-CUOCgBDc.js",
+      "node_modules/workbox-window/build/workbox-window.prod.es5.mjs"
+    ]
+  },
+  "resources/js/realtime.js": {
+    "file": "assets/realtime-aij0KdD8.js",
+    "name": "realtime",
+    "src": "resources/js/realtime.js",
+    "isEntry": true,
+    "imports": [
+      "__commonjsHelpers-CqkleIqs.js"
+    ]
+  }
+}

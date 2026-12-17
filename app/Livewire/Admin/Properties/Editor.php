@@ -1,0 +1,400 @@
+<?php
+
+namespace App\Livewire\Admin\Properties;
+
+use App\Enums\PropertyStatus;
+use App\Livewire\Forms\PropertyForm;
+use App\Models\Property;
+use App\Services\PropertyMediaService;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Layout;
+use Livewire\Component;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Livewire\WithFileUploads;
+use Spatie\MediaLibrary\MediaCollections\Models\Media;
+use Throwable;
+
+/**
+ * Création ET modification d'une annonce, en 5 étapes.
+ */
+#[Layout('layouts::admin')]
+class Editor extends Component
+{
+    use WithFileUploads;
+
+    public const STEPS = [
+        1 => 'Infos générales',
+        2 => 'Localisation',
+        3 => 'Caractéristiques',
+        4 => 'Médias',
+        5 => 'Publication',
+    ];
+
+    public ?Property $property = null;
+
+    public PropertyForm $form;
+
+    public int $step = 1;
+
+    /** Étape la plus avancée atteinte (navigation libre jusque-là). */
+    public int $maxStep = 1;
+
+    /** Fichier en cours d'envoi (un à la fois, pour une progression par fichier). */
+    public ?TemporaryUploadedFile $upload = null;
+
+    /** @var array<string, TemporaryUploadedFile> */
+    public array $pendingImages = [];
+
+    /** @var array<string, TemporaryUploadedFile> */
+    public array $pendingVideos = [];
+
+    /** @var list<string> clés "media:{id}" ou "upload:{clé}" dans l'ordre d'affichage */
+    public array $imageOrder = [];
+
+    /** @var list<string> */
+    public array $videoOrder = [];
+
+    public ?string $coverKey = null;
+
+    /** @var list<int> médias existants à supprimer à l'enregistrement */
+    public array $removedMediaIds = [];
+
+    public function mount(?Property $property = null): void
+    {
+        $this->property = $property?->exists ? $property : null;
+
+        if ($this->property) {
+            $this->authorize('update', $this->property);
+
+            $this->form->setProperty($this->property);
+            $this->maxStep = count(self::STEPS);
+
+            $media = $this->property->media()->orderBy('order_column')->get();
+            $cover = $media->firstWhere('collection_name', 'cover');
+
+            $this->imageOrder = $media->whereIn('collection_name', ['cover', 'images'])
+                ->sortBy(fn (Media $m) => $m->collection_name === 'cover' ? 0 : 1)
+                ->map(fn (Media $m) => 'media:'.$m->id)->values()->all();
+
+            $this->coverKey = $cover ? 'media:'.$cover->id : ($this->imageOrder[0] ?? null);
+
+            $this->videoOrder = $media->where('collection_name', 'videos')
+                ->map(fn (Media $m) => 'media:'.$m->id)->values()->all();
+        } else {
+            $this->authorize('create', Property::class);
+        }
+    }
+
+    /* =========================================================
+     |  Navigation entre étapes
+     | ========================================================= */
+
+    public function next(): void
+    {
+        $this->validateStep($this->step);
+
+        $this->step = min($this->step + 1, count(self::STEPS));
+        $this->maxStep = max($this->maxStep, $this->step);
+    }
+
+    public function previous(): void
+    {
+        $this->step = max(1, $this->step - 1);
+    }
+
+    public function goToStep(int $step): void
+    {
+        if ($step >= 1 && $step <= $this->maxStep) {
+            $this->step = $step;
+        }
+    }
+
+    private function validateStep(int $step): void
+    {
+        $this->form->normalize();
+
+        if ($step === 4) {
+            $this->validateMediaLimits();
+
+            return;
+        }
+
+        $this->validate($this->form->rulesFor([$step]), [], $this->form->attributeNames());
+    }
+
+    /* =========================================================
+     |  Médias
+     | ========================================================= */
+
+    /** Appelé après chaque envoi de fichier (Alpine envoie les fichiers un par un). */
+    public function updatedUpload(): void
+    {
+        $file = $this->upload;
+        $this->upload = null;
+
+        if (! $file instanceof TemporaryUploadedFile) {
+            return;
+        }
+
+        $isVideo = str_starts_with((string) $file->getMimeType(), 'video/');
+        $name = $file->getClientOriginalName();
+
+        $validator = Validator::make(['file' => $file], [
+            // Type réel détecté dans le contenu (mimetypes) + extension cohérente (fichiers "photo.php.jpg" refusés)
+            'file' => $isVideo
+                ? ['bail', 'file', 'max:'.config('immo.media.video_max_kb'), 'extensions:mp4,mov', 'mimetypes:'.implode(',', config('immo.media.video_mimes')), new \App\Rules\RealFileType(\App\Rules\RealFileType::VIDEOS)]
+                : ['bail', 'file', 'max:'.config('immo.media.image_max_kb'), 'extensions:jpg,jpeg,png,webp', 'mimetypes:'.implode(',', config('immo.media.image_mimes')), \App\Rules\RealFileType::images()],
+        ], [
+            'file.extensions' => $isVideo ? 'Extension non acceptée (MP4 ou MOV).' : 'Extension non acceptée (JPG, PNG ou WebP).',
+            'file.mimetypes' => $isVideo ? 'Format vidéo non accepté (MP4 ou MOV).' : 'Format non accepté (JPG, PNG ou WebP).',
+            'file.max' => $isVideo ? 'Vidéo trop lourde (100 Mo maximum).' : 'Image trop lourde (10 Mo maximum).',
+        ]);
+
+        if ($validator->fails()) {
+            $this->toast("{$name} : ".$validator->errors()->first('file'), 'error');
+
+            return;
+        }
+
+        $key = Str::lower(Str::random(12));
+
+        if ($isVideo) {
+            if (count($this->videoOrder) >= PropertyMediaService::MAX_VIDEOS) {
+                $this->toast('Maximum '.PropertyMediaService::MAX_VIDEOS.' vidéos par annonce.', 'error');
+
+                return;
+            }
+
+            $this->pendingVideos[$key] = $file;
+            $this->videoOrder[] = 'upload:'.$key;
+        } else {
+            if (count($this->imageOrder) >= PropertyMediaService::MAX_IMAGES) {
+                $this->toast('Maximum '.PropertyMediaService::MAX_IMAGES.' photos par annonce.', 'error');
+
+                return;
+            }
+
+            $this->pendingImages[$key] = $file;
+            $this->imageOrder[] = 'upload:'.$key;
+            $this->coverKey ??= 'upload:'.$key;
+        }
+
+        $this->resetErrorBag('media');
+    }
+
+    public function removeImage(string $key): void
+    {
+        $this->forgetMediaKey($key, $this->imageOrder, $this->pendingImages);
+
+        if ($this->coverKey === $key) {
+            $this->coverKey = $this->imageOrder[0] ?? null;
+        }
+    }
+
+    public function removeVideo(string $key): void
+    {
+        $this->forgetMediaKey($key, $this->videoOrder, $this->pendingVideos);
+    }
+
+    public function setCover(string $key): void
+    {
+        if (in_array($key, $this->imageOrder, true)) {
+            $this->coverKey = $key;
+        }
+    }
+
+    /** wire:sort → ($item, $position) */
+    public function sortImages(string $key, int $position): void
+    {
+        $this->imageOrder = $this->moveKey($this->imageOrder, $key, $position);
+    }
+
+    public function sortVideos(string $key, int $position): void
+    {
+        $this->videoOrder = $this->moveKey($this->videoOrder, $key, $position);
+    }
+
+    private function forgetMediaKey(string $key, array &$order, array &$pending): void
+    {
+        if (! in_array($key, $order, true)) {
+            return;
+        }
+
+        $order = array_values(array_diff($order, [$key]));
+        [$kind, $id] = explode(':', $key, 2);
+
+        if ($kind === 'upload') {
+            unset($pending[$id]);
+        } else {
+            $this->removedMediaIds[] = (int) $id;
+        }
+    }
+
+    private function moveKey(array $order, string $key, int $position): array
+    {
+        if (! in_array($key, $order, true)) {
+            return $order;
+        }
+
+        $order = array_values(array_diff($order, [$key]));
+        array_splice($order, max(0, min($position, count($order))), 0, [$key]);
+
+        return $order;
+    }
+
+    private function validateMediaLimits(): void
+    {
+        if (count($this->imageOrder) > PropertyMediaService::MAX_IMAGES) {
+            throw ValidationException::withMessages(['media' => 'Maximum '.PropertyMediaService::MAX_IMAGES.' photos par annonce.']);
+        }
+
+        if (count($this->videoOrder) > PropertyMediaService::MAX_VIDEOS) {
+            throw ValidationException::withMessages(['media' => 'Maximum '.PropertyMediaService::MAX_VIDEOS.' vidéos par annonce.']);
+        }
+    }
+
+    /** Médias déjà enregistrés de l'annonce, indexés par id (une seule requête par rendu). */
+    #[Computed]
+    public function savedMedia()
+    {
+        return $this->property
+            ? $this->property->media()->get()->keyBy('id')
+            : collect();
+    }
+
+    /** @return list<array{key: string, url: ?string, name: string, pending: bool}> */
+    #[Computed]
+    public function galleryImages(): array
+    {
+        return collect($this->imageOrder)->map(function (string $key) {
+            [$kind, $id] = explode(':', $key, 2);
+
+            if ($kind === 'upload') {
+                $file = $this->pendingImages[$id] ?? null;
+
+                return $file ? ['key' => $key, 'url' => $file->temporaryUrl(), 'name' => $file->getClientOriginalName(), 'pending' => true] : null;
+            }
+
+            $media = $this->savedMedia->get((int) $id);
+
+            return $media ? ['key' => $key, 'url' => \App\Support\MediaUrl::available($media, ['thumb']), 'name' => $media->name, 'pending' => false] : null;
+        })->filter()->values()->all();
+    }
+
+    /** @return list<array{key: string, url: ?string, poster: ?string, name: string, size: string, pending: bool}> */
+    #[Computed]
+    public function galleryVideos(): array
+    {
+        return collect($this->videoOrder)->map(function (string $key) {
+            [$kind, $id] = explode(':', $key, 2);
+
+            if ($kind === 'upload') {
+                $file = $this->pendingVideos[$id] ?? null;
+
+                return $file ? [
+                    'key' => $key, 'url' => $file->temporaryUrl(), 'poster' => null,
+                    'name' => $file->getClientOriginalName(), 'size' => $this->humanSize($file->getSize()), 'pending' => true,
+                ] : null;
+            }
+
+            $media = $this->savedMedia->get((int) $id);
+
+            return $media ? [
+                'key' => $key, 'url' => \App\Support\MediaUrl::video($media),
+                'poster' => $media->hasGeneratedConversion('poster') ? \App\Support\MediaUrl::conversion($media, 'poster') : null,
+                'name' => $media->name, 'size' => $media->human_readable_size, 'pending' => false,
+            ] : null;
+        })->filter()->values()->all();
+    }
+
+    private function humanSize(int $bytes): string
+    {
+        return $bytes >= 1048576 ? round($bytes / 1048576, 1).' Mo' : max(1, round($bytes / 1024)).' Ko';
+    }
+
+    /* =========================================================
+     |  Enregistrement
+     | ========================================================= */
+
+    /** @param  'draft'|'publish'|'keep'  $intent */
+    public function save(string $intent = 'keep'): void
+    {
+        $mediaService = app(PropertyMediaService::class);
+
+        $this->property
+            ? $this->authorize('update', $this->property)
+            : $this->authorize('create', Property::class);
+
+        $this->form->normalize();
+
+        try {
+            $this->validate($this->form->rulesFor([1, 2, 3, 5]), [], $this->form->attributeNames());
+            $this->validateMediaLimits();
+
+            if ($intent === 'publish' && count($this->imageOrder) === 0) {
+                throw ValidationException::withMessages(['media' => 'Ajoutez au moins une photo avant de publier l\'annonce.']);
+            }
+        } catch (ValidationException $e) {
+            $this->step = $this->form->stepOf(array_key_first($e->errors()));
+            $this->toast('Certains champs sont à corriger.', 'error');
+
+            throw $e;
+        }
+
+        $property = $this->property ?? new Property;
+        $isNew = ! $property->exists;
+
+        $property->status = match ($intent) {
+            'draft' => PropertyStatus::Brouillon,
+            'publish' => PropertyStatus::Publie,
+            default => $property->status ?? PropertyStatus::Brouillon,
+        };
+
+        DB::transaction(fn () => $property->fill($this->form->payload())->save());
+
+        try {
+            $mediaService->sync(
+                $property,
+                $this->imageOrder,
+                $this->coverKey,
+                $this->pendingImages,
+                $this->videoOrder,
+                $this->pendingVideos,
+                $this->removedMediaIds,
+            );
+        } catch (Throwable $e) {
+            Log::error('Échec de l\'enregistrement des médias', ['property' => $property->id, 'exception' => $e]);
+
+            // L'annonce est enregistrée : on bascule en mode édition pour réessayer les médias.
+            session()->flash('toast', ['message' => 'Annonce enregistrée, mais certains médias n\'ont pas pu être traités. Réessayez.', 'type' => 'warning']);
+            $this->redirectRoute('admin.properties.edit', $property, navigate: true);
+
+            return;
+        }
+
+        $message = match (true) {
+            $property->status === PropertyStatus::Publie && $intent === 'publish' => "Annonce {$property->reference} publiée.",
+            $isNew => "Annonce {$property->reference} enregistrée en brouillon.",
+            default => "Annonce {$property->reference} mise à jour.",
+        };
+
+        session()->flash('toast', ['message' => $message, 'type' => 'success']);
+        $this->redirectRoute('admin.properties.index', navigate: true);
+    }
+
+    private function toast(string $message, string $type = 'success'): void
+    {
+        $this->dispatch('toast', message: $message, type: $type);
+    }
+
+    public function render()
+    {
+        return view('livewire.admin.properties.editor')
+            ->title($this->property ? 'Modifier '.$this->property->reference : 'Nouvelle annonce');
+    }
+}

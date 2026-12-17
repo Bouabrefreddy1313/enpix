@@ -1,0 +1,34 @@
+/*
+ * CSS des pages du starter kit Livewire (connexion, inscription, réglages, /dashboard) qui utilisent
+ * les composants Flux. Chargé uniquement par partials/head.blade.php (layouts du starter kit).
+ */
+@import 'tailwindcss';
+@import '../../vendor/livewire/flux/dist/flux.css';
+@import './theme.css';
+
+@plugin '@tailwindcss/forms' {
+    strategy: 'class';
+}
+
+@source "../views";
+@source "../js";
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../vendor/livewire/flux-pro/stubs/**/*.blade.php';
+@source '../../vendor/livewire/flux/stubs/**/*.blade.php';
+
+/* =========================================================================
+   Flux (starter kit) — conservé
+   ========================================================================= */
+[data-flux-field] {
+    @apply grid gap-2;
+}
+
+[data-flux-label] {
+    @apply !mb-0 !leading-tight;
+}
+
+input:focus[data-flux-control],
+textarea:focus[data-flux-control],
+select:focus[data-flux-control] {
+    @apply outline-hidden ring-2 ring-accent ring-offset-2 ring-offset-accent-foreground;
+}

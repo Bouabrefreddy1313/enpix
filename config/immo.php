@@ -1,0 +1,93 @@
+<?php
+
+return [
+
+    /*
+    |--------------------------------------------------------------------------
+    | Références des annonces
+    |--------------------------------------------------------------------------
+    | Format : IMM-0001 (générée automatiquement à partir de l'id).
+    */
+    'reference_prefix' => 'IMM',
+    'reference_padding' => 4,
+
+    'currency' => 'FCFA',
+
+    /*
+    |--------------------------------------------------------------------------
+    | Contact
+    |--------------------------------------------------------------------------
+    | Numéro WhatsApp au format international, chiffres uniquement (ex. 2250700000000).
+    */
+    'phone' => env('IMMO_PHONE', '+225 07 00 00 00 00'),
+    'whatsapp' => env('IMMO_WHATSAPP', '2250700000000'),
+    'whatsapp_message' => 'Bonjour, je cherche un bien immobilier à Abidjan.',
+
+    'default_city' => 'Abidjan',
+
+    /*
+    |--------------------------------------------------------------------------
+    | Notifications push (Web Push)
+    |--------------------------------------------------------------------------
+    | notify_favorites : prévenir les clients quand une annonce semblable à leurs
+    | favoris (même commune, type et transaction) est publiée.
+    */
+    /*
+    |--------------------------------------------------------------------------
+    | Sécurité
+    |--------------------------------------------------------------------------
+    | csp : envoyer l'en-tête Content-Security-Policy (activé par défaut en production).
+    */
+    'security' => [
+        'csp' => (bool) env('SECURITY_CSP', env('APP_ENV') === 'production'),
+    ],
+
+    'push' => [
+        'notify_favorites' => (bool) env('PUSH_NOTIFY_FAVORITES', true),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Communes / zones proposées dans les formulaires et filtres
+    |--------------------------------------------------------------------------
+    | La colonne properties.commune reste une chaîne libre : cette liste sert de
+    | référence pour les <select> et la validation (Rule::in).
+    */
+    'communes' => [
+        'Abobo',
+        'Adjamé',
+        'Anyama',
+        'Attécoubé',
+        'Bingerville',
+        'Cocody',
+        'Grand-Bassam',
+        'Koumassi',
+        'Marcory',
+        'Plateau',
+        'Port-Bouët',
+        'Riviera',
+        'Songon',
+        'Treichville',
+        'Yopougon',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Médias
+    |--------------------------------------------------------------------------
+    */
+    'media' => [
+        'image_mimes' => ['image/jpeg', 'image/png', 'image/webp'],
+        'image_max_kb' => 10 * 1024,   // 10 Mo
+        'video_mimes' => ['video/mp4', 'video/quicktime'],
+        'video_max_kb' => 100 * 1024,  // 100 Mo
+        'attachment_mimes' => [
+            'image/jpeg', 'image/png', 'image/webp',
+            'application/pdf',
+            'application/msword',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        ],
+        'attachment_max_kb' => 10 * 1024, // 10 Mo
+    ],
+
+];
