@@ -20,3 +20,11 @@ Schedule::command('model:prune', ['--model' => [PageVisit::class]])
     ->dailyAt('03:15')
     ->withoutOverlapping()
     ->onOneServer();
+
+// File d'attente (notifications push et e-mail, miniatures des photos) : traitée chaque minute.
+// Sur l'hébergement mutualisé (pas de processus permanent), UNE seule tâche cron suffit :
+//   * * * * * cd /chemin/du/projet && php artisan schedule:run
+// Le traitement s'arrête quand la file est vide (ou au bout de 50 s) : jamais deux en même temps.
+Schedule::command('queue:work', ['--stop-when-empty', '--max-time=50', '--tries=3'])
+    ->everyMinute()
+    ->withoutOverlapping(5); // pas de runInBackground : sur l'hébergement mutualisé, il peut être interrompu
