@@ -19,6 +19,7 @@ class PropertyService
         $copy = DB::transaction(function () use ($source) {
             $copy = $source->replicate([
                 'slug', 'reference', 'views_count', 'published_at', 'created_at', 'updated_at', 'deleted_at',
+                'submitted_at', 'validated_at', 'validated_by', 'rejection_reason', 'admin_comment', 'pending_changes', 'flags',
             ]);
 
             $copy->title = mb_substr($source->title.' (copie)', 0, 150);
@@ -31,7 +32,7 @@ class PropertyService
         });
 
         // Copie physique des fichiers (les conversions sont régénérées en file d'attente)
-        foreach ($source->media->sortBy('order_column') as $media) {
+        foreach ($source->media->reject(fn ($m) => str_starts_with($m->collection_name, 'pending_'))->sortBy('order_column') as $media) {
             $media->copy($copy, $media->collection_name);
         }
 
@@ -40,8 +41,12 @@ class PropertyService
 
     public function changeStatus(Property $property, PropertyStatus $status): Property
     {
-        $property->status = $status; // published_at est posé automatiquement (Property::saving)
-        $property->save();
+        if ($property->status === $status) {
+            return $property;
+        }
+
+        // published_at est posé automatiquement (Property::saving) ; changement journalisé
+        app(PropertyModerationService::class)->transition($property, $status, auth()->user(), 'Statut modifié par l\'agence.');
 
         return $property;
     }

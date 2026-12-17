@@ -20,7 +20,7 @@ class DatabaseSeeder extends Seeder
 
         // Clients, conversations, favoris et visites fictifs : jamais en production.
         if (! app()->isProduction()) {
-            $this->call(DemoActivitySeeder::class);
+            $this->call([DemoActivitySeeder::class, DemoSellerSeeder::class]);
         }
     }
 }

@@ -2,8 +2,13 @@
 
 namespace App\Actions\Auth;
 
+use App\Enums\SellerType;
+use App\Models\SellerProfile;
 use App\Models\User;
+use App\Notifications\SellerRegistered;
 use App\Support\PhoneNumber;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Validation\Rule;
 use Closure;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Support\Facades\DB;
@@ -13,7 +18,8 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rules\Password;
 
 /**
- * Inscription d'un client (page /register et modal de connexion rapide, via App\Livewire\Forms\RegisterForm).
+ * Inscription d'un client OU d'un vendeur (page /register et modal de connexion rapide,
+ * via App\Livewire\Forms\RegisterForm). Un seul rôle par compte.
  */
 class RegisterClient
 {
@@ -72,6 +78,32 @@ class RegisterClient
             'password' => ['required', 'string', 'max:255', Password::defaults()],
             'password_confirmation' => ['required', 'same:password'],
             'terms' => ['accepted'],
+
+            // Type de compte et, pour un vendeur, son profil (jamais montré aux clients)
+            'account_type' => ['required', Rule::in([User::ROLE_CLIENT, User::ROLE_SELLER])],
+            ...self::sellerRules(prefix: 'account_type'),
+        ];
+    }
+
+    /**
+     * Profil vendeur (inscription, ou client qui devient vendeur).
+     *
+     * @param  string|null  $prefix  champ "account_type" : règles appliquées seulement pour un vendeur
+     * @return array<string, mixed>
+     */
+    public static function sellerRules(?string $prefix = null): array
+    {
+        $only = $prefix ? ['exclude_unless:'.$prefix.','.User::ROLE_SELLER] : [];
+
+        return [
+            'seller_type' => [...$only, 'required', Rule::enum(SellerType::class)],
+            'agency_name' => [...$only, 'nullable', 'required_if:seller_type,'.SellerType::Agence->value, 'string', 'max:150'],
+            'commune' => [...$only, 'required', 'string', Rule::in(config('immo.communes'))],
+            'whatsapp' => [...$only, 'required', 'string', 'max:30', function (string $attribute, mixed $value, Closure $fail) {
+                if (PhoneNumber::normalize((string) $value, mobileOnly: true) === null) {
+                    $fail('Numéro WhatsApp invalide : 10 chiffres commençant par 01, 05 ou 07.');
+                }
+            }],
         ];
     }
 
@@ -82,6 +114,8 @@ class RegisterClient
             'password.regex' => 'Le mot de passe doit contenir au moins une majuscule.',
             'password_confirmation.same' => 'Les mots de passe ne correspondent pas.',
             'terms.accepted' => 'Vous devez accepter les conditions d\'utilisation et la politique de confidentialité.',
+            'agency_name.required_if' => 'Indiquez le nom de votre agence.',
+            'account_type.required' => 'Choisissez « Je cherche un logement » ou « Je propose un bien ».',
         ];
     }
 
@@ -95,15 +129,22 @@ class RegisterClient
             'password' => 'mot de passe',
             'password_confirmation' => 'confirmation du mot de passe',
             'terms' => 'conditions d\'utilisation',
+            'account_type' => 'type de compte',
+            'seller_type' => 'type de vendeur',
+            'agency_name' => 'nom de l\'agence',
+            'commune' => 'commune',
+            'whatsapp' => 'numéro WhatsApp',
         ];
     }
 
     /**
-     * @param  array{name: string, phone: string, email: string, password: string}  $data  données validées
+     * @param  array{name: string, phone: string, email: string, password: string, account_type?: string}  $data  données validées
      */
     public function handle(array $data, ?string $ip = null): User
     {
-        $user = DB::transaction(function () use ($data) {
+        $isSeller = ($data['account_type'] ?? User::ROLE_CLIENT) === User::ROLE_SELLER;
+
+        $user = DB::transaction(function () use ($data, $isSeller) {
             $user = User::create([
                 'name' => Str::squish($data['name']),
                 'phone' => PhoneNumber::normalize($data['phone'], mobileOnly: true),
@@ -111,7 +152,11 @@ class RegisterClient
                 'password' => $data['password'], // cast "hashed"
             ]);
 
-            $user->assignRole(User::ROLE_CLIENT);
+            $user->assignRole($isSeller ? User::ROLE_SELLER : User::ROLE_CLIENT);
+
+            if ($isSeller) {
+                self::saveSellerProfile($user, $data);
+            }
 
             return $user;
         });
@@ -120,7 +165,34 @@ class RegisterClient
 
         event(new Registered($user));
 
+        if ($isSeller) {
+            self::notifyNewSeller($user);
+        }
+
         return $user;
+    }
+
+    /** Crée ou met à jour le profil vendeur (champs autorisés uniquement). */
+    public static function saveSellerProfile(User $user, array $data): SellerProfile
+    {
+        $type = SellerType::from($data['seller_type']);
+
+        return $user->sellerProfile()->updateOrCreate([], [
+            'type' => $type,
+            'agency_name' => $type === SellerType::Agence ? Str::squish((string) ($data['agency_name'] ?? '')) : null,
+            'commune' => $data['commune'],
+            'whatsapp' => PhoneNumber::normalize($data['whatsapp'], mobileOnly: true),
+        ]);
+    }
+
+    /** Prévient les admins (cloche + e-mail). */
+    public static function notifyNewSeller(User $seller): void
+    {
+        $admins = User::role(User::ROLE_ADMIN)->get();
+
+        if ($admins->isNotEmpty()) {
+            rescue(fn () => Notification::send($admins, new SellerRegistered($seller->load('sellerProfile'))), report: true);
+        }
     }
 
     private static function throttleKey(?string $ip): string

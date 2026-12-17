@@ -12,6 +12,10 @@
     $isEdit = (bool) $property;
     $hasRooms = $form->type === '' || PropertyType::from($form->type)->hasRooms();
     $isPublished = $property?->status === PropertyStatus::Publie;
+    $seller = $this->isSellerMode();
+    // Vendeur : coordonnées interdites dans le titre et la description (masquées à l'enregistrement)
+    $contactsFound = $seller && (\App\Support\ContactScrubber::contains($form->title) || \App\Support\ContactScrubber::contains($form->description));
+    $sellerPublished = $seller && $property && in_array($property->status, [PropertyStatus::Publie, PropertyStatus::Reserve], true);
 @endphp
 
 <div x-data="{ busy: false }" x-on:media-busy.window="busy = $event.detail" class="mx-auto max-w-4xl">
@@ -19,7 +23,7 @@
         @if ($isEdit)
             <x-badge :variant="$property->status->badge()" dot>{{ $property->status->label() }}</x-badge>
         @endif
-        <x-button variant="ghost" size="sm" :href="route('admin.properties.index')" icon="arrow-left">Retour</x-button>
+        <x-button variant="ghost" size="sm" :href="$this->backUrl()" icon="arrow-left">Retour</x-button>
     </x-slot:actions>
 
     {{-- ======================= Progression ======================= --}}
@@ -68,6 +72,28 @@
             @endforeach
         </ol>
     </div>
+
+    @if ($seller && $property?->status === PropertyStatus::ACorriger && $property->admin_comment)
+        <p class="mb-5 flex items-start gap-2 rounded-2xl border border-warning/30 bg-warning-light px-4 py-3 text-sm text-amber-800" role="status">
+            @icon('pencil-square', 'mini', 'mt-0.5 size-4 shrink-0')<span><strong>Corrections demandées :</strong> {{ $property->admin_comment }}</span>
+        </p>
+    @elseif ($seller && $property?->status === PropertyStatus::Refuse && $property->rejection_reason)
+        <p class="mb-5 flex items-start gap-2 rounded-2xl border border-danger/20 bg-danger-light px-4 py-3 text-sm text-danger" role="status">
+            @icon('x-circle', 'mini', 'mt-0.5 size-4 shrink-0')<span><strong>Motif du refus :</strong> {{ $property->rejection_reason }}</span>
+        </p>
+    @elseif ($sellerPublished)
+        <p class="mb-5 flex items-start gap-2 rounded-2xl bg-primary-light px-4 py-3 text-sm text-primary" role="status">
+            @icon('information-circle', 'mini', 'mt-0.5 size-4 shrink-0')
+            <span>Cette annonce est en ligne : vos modifications seront vérifiées par l'équipe {{ config('app.name') }} avant d'être publiées. La version actuelle reste visible en attendant.</span>
+        </p>
+    @endif
+
+    @if ($contactsFound)
+        <p class="mb-5 flex items-start gap-2 rounded-2xl border border-danger/20 bg-danger-light px-4 py-3 text-sm text-danger" role="alert">
+            @icon('shield-exclamation', 'mini', 'mt-0.5 size-4 shrink-0')
+            <span><strong>Les coordonnées ne sont pas autorisées.</strong> Téléphone, e-mail, WhatsApp et liens seront masqués automatiquement : les clients passent toujours par {{ config('app.name') }}.</span>
+        </p>
+    @endif
 
     {{-- ======================= Contenu de l'étape ======================= --}}
     <div wire:key="step-{{ $step }}" class="animate-page-in rounded-2xl bg-card p-4 shadow-sm ring-1 ring-line/60 sm:p-6">
@@ -254,8 +280,8 @@
                 $videos = $this->galleryVideos;
                 // Tailles réellement acceptées : limite de l'application ET limite du serveur (php.ini)
                 $imageMax = \App\Support\UploadLimit::bytes(config('immo.media.image_max_kb'));
-                $videoMax = \App\Support\UploadLimit::bytes(config('immo.media.video_max_kb'));
-                $serverTooLow = \App\Support\UploadLimit::serverIsBelow(config('immo.media.video_max_kb'));
+                $videoMax = \App\Support\UploadLimit::bytes($this->videoMaxKb());
+                $serverTooLow = \App\Support\UploadLimit::serverIsBelow($this->videoMaxKb());
             @endphp
 
             <div class="space-y-6" x-data="mediaUploader(@js([
@@ -263,8 +289,8 @@
                 'videoTypes' => config('immo.media.video_mimes'),
                 'imageMaxBytes' => $imageMax,
                 'videoMaxBytes' => $videoMax,
-                'maxImages' => PropertyMediaService::MAX_IMAGES,
-                'maxVideos' => PropertyMediaService::MAX_VIDEOS,
+                'maxImages' => $this->maxImages(),
+                'maxVideos' => $this->maxVideos(),
             ]))">
                 {{-- Zone de dépôt --}}
                 <label for="media-input"
@@ -281,8 +307,8 @@
                     </span>
                     <span class="mt-1 text-xs text-muted">JPG, PNG, WebP ({{ \App\Support\UploadLimit::human($imageMax) }} max) · MP4, MOV ({{ \App\Support\UploadLimit::human($videoMax) }} max)</span>
                     <span class="mt-3 flex gap-2 text-xs font-semibold">
-                        <span class="rounded-full bg-white px-2.5 py-1 text-navy shadow-sm">{{ count($images) }} / {{ PropertyMediaService::MAX_IMAGES }} photos</span>
-                        <span class="rounded-full bg-white px-2.5 py-1 text-navy shadow-sm">{{ count($videos) }} / {{ PropertyMediaService::MAX_VIDEOS }} vidéos</span>
+                        <span class="rounded-full bg-white px-2.5 py-1 text-navy shadow-sm">{{ count($images) }} / {{ $this->maxImages() }} photos</span>
+                        <span class="rounded-full bg-white px-2.5 py-1 text-navy shadow-sm">{{ count($videos) }} / {{ $this->maxVideos() }} vidéos</span>
                     </span>
                     <input id="media-input" type="file" multiple class="sr-only"
                         accept="{{ implode(',', [...config('immo.media.image_mimes'), ...config('immo.media.video_mimes')]) }}"
@@ -435,6 +461,7 @@
                 <x-textarea label="Description" wire:model="form.description" rows="9" :maxlength="10000"
                     placeholder="Décrivez le bien : pièces, état, environnement, conditions (caution, avance, frais d'agence)…" />
 
+                @unless ($seller)
                 <label class="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-3">
                     <span class="flex items-center gap-3">
                         <span class="flex size-10 items-center justify-center rounded-xl bg-warning-light text-warning">@icon('star', 'solid', 'size-5')</span>
@@ -446,6 +473,36 @@
                     <input type="checkbox" wire:model="form.is_featured" class="peer sr-only">
                     <span class="relative h-7 w-12 shrink-0 rounded-full bg-slate-200 transition-colors after:absolute after:top-0.5 after:left-0.5 after:size-6 after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:bg-primary peer-checked:after:translate-x-5 peer-focus-visible:ring-4 peer-focus-visible:ring-primary/20"></span>
                 </label>
+                @endunless
+
+                @if ($seller)
+                    {{-- Aperçu : la carte telle qu'elle apparaîtra sur le site --}}
+                    @php $firstImage = $this->galleryImages[0]['url'] ?? null; @endphp
+                    <div>
+                        <p class="mb-2 text-sm font-semibold text-navy">Voici comment votre annonce apparaîtra</p>
+                        <div class="mx-auto max-w-sm overflow-hidden rounded-2xl bg-card shadow-lg ring-1 ring-line/60">
+                            <div class="aspect-[4/3] bg-primary-light">
+                                @if ($firstImage)
+                                    <img src="{{ $firstImage }}" alt="" class="size-full object-cover">
+                                @else
+                                    <span class="flex size-full items-center justify-center text-sm text-primary/60">Ajoutez au moins une photo</span>
+                                @endif
+                            </div>
+                            <div class="space-y-1 p-4">
+                                <p class="text-lg font-extrabold text-primary">
+                                    {{ filled($form->price) ? number_format((int) preg_replace('/\D/', '', (string) $form->price), 0, ',', ' ').' FCFA' : '— FCFA' }}
+                                    @if ($form->transaction === 'location' && $form->price_period)<span class="text-sm font-medium text-muted">/ {{ $form->price_period }}</span>@endif
+                                </p>
+                                <p class="font-semibold text-navy">{{ \App\Support\ContactScrubber::scrub($form->title) ?: 'Titre de l\'annonce' }}</p>
+                                <p class="flex items-center gap-1 text-sm text-muted">@icon('map-pin', 'mini', 'size-4') {{ collect([$form->commune, $form->quartier])->filter()->join(', ') ?: 'Localisation' }}</p>
+                                @if ($hasRooms && $form->bedrooms)
+                                    <p class="text-xs text-muted">{{ $form->bedrooms }} ch. · {{ $form->bathrooms }} sdb @if ($form->surface_m2) · {{ $form->surface_m2 }} m² @endif</p>
+                                @endif
+                            </div>
+                        </div>
+                        <p class="mt-2 text-center text-xs text-muted">Le nom et les coordonnées du vendeur ne sont jamais affichés : les clients écrivent à {{ config('app.name') }}.</p>
+                    </div>
+                @endif
 
                 {{-- Récapitulatif --}}
                 <div class="rounded-2xl bg-page p-4">
@@ -475,6 +532,26 @@
         @endif
     </div>
 
+    {{-- ======================= Journal (admin) ======================= --}}
+    @if ($isEdit && ! $seller && $step === $total)
+        @php $logs = $property->statusLogs()->with('user:id,name')->take(15)->get(); @endphp
+        @if ($logs->isNotEmpty())
+            <details class="mt-5 rounded-2xl bg-card p-4 shadow-sm ring-1 ring-line/60 sm:p-5">
+                <summary class="cursor-pointer font-bold text-navy">Journal de l'annonce <span class="text-sm font-normal text-muted">({{ $logs->count() }})</span></summary>
+                <ol class="relative mt-4 space-y-4 border-l-2 border-line pl-5">
+                    @foreach ($logs as $log)
+                        <li class="relative">
+                            <span class="absolute top-1 -left-[27px] size-3 rounded-full bg-primary ring-4 ring-white"></span>
+                            <p class="text-sm font-semibold text-navy">{{ $log->from_status && $log->from_status !== $log->to_status ? $log->from_status->label().' → ' : '' }}{{ $log->to_status->label() }}</p>
+                            @if ($log->comment)<p class="text-sm text-muted">{{ $log->comment }}</p>@endif
+                            <p class="text-xs text-slate-400">{{ $log->user?->name ?? 'Système' }} · {{ $log->created_at->translatedFormat('j M Y, H:i') }}</p>
+                        </li>
+                    @endforeach
+                </ol>
+            </details>
+        @endif
+    @endif
+
     {{-- ======================= Barre d'actions ======================= --}}
     <div class="safe-bottom sticky bottom-0 z-20 -mx-4 mt-5 border-t border-line bg-white/90 px-4 py-3 backdrop-blur-lg sm:mx-0 sm:rounded-2xl sm:border sm:shadow-sm">
         <div class="flex items-center gap-2">
@@ -492,6 +569,15 @@
                         <x-button variant="outline" wire:click="save('keep')" loading="save" x-bind:disabled="busy">Enregistrer</x-button>
                     @endif
                     <x-button wire:click="next" loading="next" icon-right="arrow-right" x-bind:disabled="busy">Suivant</x-button>
+                @elseif ($seller)
+                    @if ($sellerPublished)
+                        <x-button wire:click="save('keep')" loading="save" icon="paper-airplane" x-bind:disabled="busy">Envoyer les modifications</x-button>
+                    @else
+                        <x-button variant="outline" wire:click="save('draft')" loading="save" x-bind:disabled="busy">
+                            <span class="hidden sm:inline">Enregistrer en</span> brouillon
+                        </x-button>
+                        <x-button wire:click="save('submit')" loading="save" icon="paper-airplane" x-bind:disabled="busy">Soumettre pour validation</x-button>
+                    @endif
                 @else
                     @if ($isEdit && $isPublished)
                         <x-button variant="ghost" wire:click="save('draft')" loading="save" x-bind:disabled="busy">

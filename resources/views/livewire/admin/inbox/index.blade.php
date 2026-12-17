@@ -40,10 +40,32 @@
                 </div>
             </div>
 
+            {{-- Deux circuits séparés : clients et vendeurs (jamais mélangés) --}}
+            @php $unreadByType = $this->unreadByType; @endphp
+            <div class="grid grid-cols-2 border-b border-line" role="tablist" aria-label="Type de conversations">
+                @foreach (\App\Enums\ConversationType::cases() as $circuit)
+                    <button type="button" role="tab" wire:click="$set('type', '{{ $circuit->value }}')" aria-selected="{{ $type === $circuit->value ? 'true' : 'false' }}"
+                        @class([
+                            'relative flex items-center justify-center gap-1.5 pb-2.5 text-sm font-bold transition',
+                            'text-primary' => $type === $circuit->value,
+                            'text-muted hover:text-navy' => $type !== $circuit->value,
+                        ])>
+                        @icon($circuit === \App\Enums\ConversationType::ClientAdmin ? 'users' : 'building-storefront', 'outline', 'size-4')
+                        {{ $circuit->label() }}
+                        @if ($unreadByType[$circuit->value] ?? 0)
+                            <span class="rounded-full bg-danger px-1.5 text-[10px] leading-4 text-white">{{ $unreadByType[$circuit->value] }}</span>
+                        @endif
+                        @if ($type === $circuit->value)
+                            <span class="absolute inset-x-4 -bottom-px h-0.5 rounded-full bg-primary"></span>
+                        @endif
+                    </button>
+                @endforeach
+            </div>
+
             <label class="relative block">
                 <span class="sr-only">Rechercher</span>
                 @icon('magnifying-glass', 'outline', 'pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-slate-400')
-                <input type="search" wire:model.live.debounce.350ms="search" placeholder="Client, téléphone, référence…"
+                <input type="search" wire:model.live.debounce.350ms="search" placeholder="{{ $type === 'vendeur_admin' ? 'Vendeur, téléphone, référence…' : 'Client, téléphone, référence…' }}"
                     class="form-input h-10 w-full rounded-xl border-transparent bg-slate-100 pr-3 pl-10 text-base text-navy placeholder:text-slate-400 focus:border-primary focus:bg-white focus:ring-4 focus:ring-primary/15 sm:text-sm">
             </label>
 
@@ -107,7 +129,7 @@
 
                         <span class="min-w-0 flex-1">
                             <span class="flex items-baseline justify-between gap-2">
-                                <span @class(['truncate text-sm text-navy', 'font-bold' => $unread, 'font-semibold' => ! $unread])>{{ $client?->name ?? 'Client supprimé' }}</span>
+                                <span @class(['truncate text-sm text-navy', 'font-bold' => $unread, 'font-semibold' => ! $unread])>{{ $client?->name ?? ($type === 'vendeur_admin' ? 'Vendeur supprimé' : 'Client supprimé') }}</span>
                                 <time @class(['shrink-0 text-[11px]', 'font-semibold text-primary' => $unread, 'text-muted' => ! $unread])>
                                     {{ ($conversation->last_message_at ?? $conversation->created_at)->diffForHumans(short: true) }}
                                 </time>
@@ -117,7 +139,11 @@
                                 @if ($thumb = $conversation->property?->coverUrl('thumb'))
                                     <img width="400" height="300" src="{{ $thumb }}" alt="" class="size-4 rounded object-cover">
                                 @endif
-                                <span class="truncate"><span class="font-mono font-semibold">{{ $conversation->property?->reference }}</span> · {{ $conversation->property?->title }}</span>
+                                @if ($conversation->property)
+                                    <span class="truncate"><span class="font-mono font-semibold">{{ $conversation->property->reference }}</span> · {{ $conversation->property->title }}</span>
+                                @else
+                                    <span class="truncate font-semibold">Support vendeur</span>
+                                @endif
                             </span>
 
                             <span class="mt-1 flex items-center justify-between gap-2">

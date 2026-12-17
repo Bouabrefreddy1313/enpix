@@ -59,6 +59,43 @@
         </form>
     </section>
 
+    {{-- ======================= Vendeur ======================= --}}
+    @if ($user->isSeller())
+        @php $sellerProfile = $user->sellerProfile; @endphp
+        <section class="{{ $card }}" aria-labelledby="seller-title">
+            <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <h2 id="seller-title" class="font-bold text-navy">Profil vendeur</h2>
+                @if ($sellerProfile?->is_verified)
+                    <x-badge variant="success">@icon('check-badge', 'solid', 'size-4') Vendeur vérifié</x-badge>
+                @else
+                    <x-badge variant="neutral">Vérification en attente</x-badge>
+                @endif
+            </div>
+            <form wire:submit="saveSeller" class="space-y-4">
+                <x-select label="Type" wire:model.live="sellerType" :options="\App\Enums\SellerType::options()" />
+                @if ($sellerType === 'agence')
+                    <x-input label="Nom de l'agence" wire:model="agencyName" icon="building-office-2" />
+                @endif
+                <x-select label="Commune" wire:model="sellerCommune" :options="config('immo.communes')" placeholder="Choisir…" />
+                <x-input label="Numéro WhatsApp" type="tel" wire:model="whatsapp" inputmode="tel" icon="phone"
+                    hint="Réservé à l'équipe {{ config('app.name') }}, jamais montré aux clients." />
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <a href="{{ route('seller.dashboard') }}" wire:navigate class="text-sm font-semibold text-primary hover:underline">Mon espace vendeur</a>
+                    <x-button type="submit" loading="saveSeller" icon="check">Enregistrer</x-button>
+                </div>
+            </form>
+        </section>
+    @elseif ($user->isClient())
+        <a href="{{ route('seller.become') }}" wire:navigate class="press {{ $card }} flex items-center gap-4 hover:shadow-lg">
+            <span class="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary text-white">@icon('home-modern', 'outline', 'size-6')</span>
+            <span class="min-w-0 flex-1">
+                <span class="block font-bold text-navy">Je veux publier un bien</span>
+                <span class="block text-sm text-muted">Propriétaire ou agence : déposez vos annonces, nous les vérifions avant publication.</span>
+            </span>
+            @icon('chevron-right', 'outline', 'size-5 text-muted')
+        </a>
+    @endif
+
     {{-- ======================= Favoris récents ======================= --}}
     @if ($this->favorites->isNotEmpty())
         <section aria-labelledby="fav-title">

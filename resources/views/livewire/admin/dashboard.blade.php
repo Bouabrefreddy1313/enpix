@@ -11,6 +11,28 @@
 @endphp
 
 <div class="space-y-6">
+    {{-- ======================= Validation & vendeurs ======================= --}}
+    @php $moderation = $this->moderation; @endphp
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <a href="{{ route('admin.moderation.index') }}" wire:navigate class="press {{ $card }} flex items-center gap-3 hover:shadow-md">
+            <span class="flex size-11 items-center justify-center rounded-xl bg-warning-light text-amber-700">@icon('clipboard-document-check', 'outline', 'size-6')</span>
+            <span><span class="block text-2xl font-extrabold text-navy tabular-nums">{{ $moderation['pending'] }}</span><span class="text-sm text-muted">Annonces à valider</span></span>
+        </a>
+        <div class="{{ $card }} flex items-center gap-3">
+            <span class="flex size-11 items-center justify-center rounded-xl bg-primary-light text-primary">@icon('clock', 'outline', 'size-6')</span>
+            <span>
+                <span class="block text-2xl font-extrabold text-navy tabular-nums">
+                    @if ($moderation['avg_hours'] === null) — @elseif ($moderation['avg_hours'] < 1) {{ max(1, (int) round($moderation['avg_hours'] * 60)) }} min @else {{ str_replace('.', ',', (string) $moderation['avg_hours']) }} h @endif
+                </span>
+                <span class="text-sm text-muted">Temps moyen de validation</span>
+            </span>
+        </div>
+        <a href="{{ route('admin.sellers.index') }}" wire:navigate class="press {{ $card }} flex items-center gap-3 hover:shadow-md">
+            <span class="flex size-11 items-center justify-center rounded-xl bg-success-light text-success">@icon('building-storefront', 'outline', 'size-6')</span>
+            <span><span class="block text-2xl font-extrabold text-navy tabular-nums">{{ $moderation['new_sellers'] }}</span><span class="text-sm text-muted">Nouveaux vendeurs</span></span>
+        </a>
+    </div>
+
     {{-- ======================= Période ======================= --}}
     <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <p class="text-sm text-muted">Statistiques {{ $period === 'aujourdhui' ? "d'aujourd'hui" : ($period === 'perso' ? $periodLabel : 'des '.$periodLabel) }}, comparées à la période précédente.</p>

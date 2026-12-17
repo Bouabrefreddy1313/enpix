@@ -19,11 +19,16 @@
 
     $link = fn (string $name, string $fallback = '#') => \Illuminate\Support\Facades\Route::has($name) ? route($name) : $fallback;
 
+    // Annonces à valider (soumises ou modifications en attente) : badge du menu "Validation"
+    $pendingModeration = \App\Models\Property::query()->awaitingModeration()->count();
+
     $menu = [
         ['label' => 'Tableau de bord', 'icon' => 'squares-2x2', 'route' => 'admin.dashboard', 'pattern' => 'admin.dashboard'],
+        ['label' => 'Validation', 'icon' => 'clipboard-document-check', 'route' => 'admin.moderation.index', 'pattern' => 'admin.moderation.*', 'count' => $pendingModeration],
         ['label' => 'Annonces', 'icon' => 'home-modern', 'route' => 'admin.properties.index', 'pattern' => 'admin.properties.*'],
         ['label' => 'Messages', 'icon' => 'chat-bubble-left-right', 'route' => 'admin.conversations.index', 'pattern' => 'admin.conversations.*', 'badge' => (int) $unreadMessages],
         ['label' => 'Clients', 'icon' => 'users', 'route' => 'admin.clients.index', 'pattern' => 'admin.clients.*'],
+        ['label' => 'Vendeurs', 'icon' => 'building-storefront', 'route' => 'admin.sellers.index', 'pattern' => 'admin.sellers.*'],
         ['label' => 'Statistiques', 'icon' => 'chart-bar', 'route' => 'admin.statistics', 'pattern' => 'admin.statistics*'],
         ['label' => 'Paramètres', 'icon' => 'cog-6-tooth', 'route' => 'admin.settings', 'pattern' => 'admin.settings*'],
     ];
@@ -84,6 +89,9 @@
                             @endif
                             @icon($item['icon'], $active ? 'solid' : 'outline', 'size-5 shrink-0')
                             <span class="flex-1">{{ $item['label'] }}</span>
+                            @if (! empty($item['count']))
+                                <span class="inline-flex min-w-5 items-center justify-center rounded-full bg-warning px-1.5 text-[11px] leading-5 font-bold text-white">{{ $item['count'] > 99 ? '99+' : $item['count'] }}</span>
+                            @endif
                             @if (array_key_exists('badge', $item))
                                 <span x-data="{ n: {{ (int) $item['badge'] }} }" x-on:unread-count.window="n = $event.detail.count" x-show="n > 0" x-text="n > 99 ? '99+' : n" @if (! $item['badge']) style="display: none" @endif
                                     class="inline-flex min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-[11px] leading-5 font-bold text-white">{{ $item['badge'] > 99 ? '99+' : $item['badge'] }}</span>
@@ -124,15 +132,7 @@
                 </form>
 
                 <div class="ml-auto flex items-center gap-1">
-                    <a href="{{ $link('admin.notifications.index') }}" wire:navigate
-                        class="press relative flex size-10 items-center justify-center rounded-full text-navy hover:bg-slate-100"
-                        aria-label="Notifications">
-                        @icon('bell', 'outline', 'size-6')
-                        @if ($unreadNotifications > 0)
-                            <span class="absolute top-2 right-2 size-2.5 rounded-full bg-danger ring-2 ring-white" aria-hidden="true"></span>
-                            <span class="sr-only">{{ $unreadNotifications }} notification(s) non lue(s)</span>
-                        @endif
-                    </a>
+                    @livewire(\App\Livewire\NotificationBell::class, key('bell'))
 
                     @if ($user)
                         <div x-data="{ open: false }" class="relative" x-on:click.outside="open = false" x-on:keydown.escape="open = false">

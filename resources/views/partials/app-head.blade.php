@@ -12,7 +12,7 @@
 <meta name="chat-driver" content="{{ config('chat.driver') }}">
 @auth
     <meta name="user-id" content="{{ auth()->id() }}">
-    <meta name="user-role" content="{{ auth()->user()->isAdmin() ? 'admin' : 'client' }}">
+    <meta name="user-role" content="{{ auth()->user()->primaryRole() }}">
     <meta name="chat-url" content="{{ auth()->user()->isAdmin() ? url('/admin/messages').'?c={id}' : url('/messages').'/{id}' }}">
 @endauth
 

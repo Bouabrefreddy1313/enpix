@@ -33,6 +33,15 @@ class Profile extends Component
 
     public ?TemporaryUploadedFile $avatar = null;
 
+    /** Profil vendeur (vendeurs uniquement). */
+    public string $sellerType = 'particulier';
+
+    public string $agencyName = '';
+
+    public string $sellerCommune = '';
+
+    public string $whatsapp = '';
+
     /** Confirmation de la suppression du compte. */
     public string $deletePassword = '';
 
@@ -40,6 +49,15 @@ class Profile extends Component
     {
         $user = auth()->user();
         $this->authorize('update', $user);
+
+        if ($profile = $user->sellerProfile) {
+            $this->fill([
+                'sellerType' => $profile->type->value,
+                'agencyName' => (string) $profile->agency_name,
+                'sellerCommune' => (string) $profile->commune,
+                'whatsapp' => PhoneNumber::national($profile->whatsapp),
+            ]);
+        }
 
         $this->fill([
             'name' => $user->name,
@@ -134,9 +152,35 @@ class Profile extends Component
 
         return [
             'favorites' => $user->favorites()->count(),
-            'conversations' => $user->conversations()->count(),
-            'unread' => (int) $user->conversations()->sum('client_unread_count'),
+            'conversations' => \App\Models\Conversation::query()->forClient($user)->count(),
+            'unread' => (int) \App\Models\Conversation::query()->forClient($user)->sum('client_unread_count'),
         ];
+    }
+
+    /* ======================== Profil vendeur ======================== */
+
+    public function saveSeller(): void
+    {
+        $user = auth()->user();
+        abort_unless($user->isSeller(), 403);
+
+        $data = $this->validate([
+            'sellerType' => \App\Actions\Auth\RegisterClient::sellerRules()['seller_type'],
+            'agencyName' => ['nullable', 'required_if:sellerType,agence', 'string', 'max:150'],
+            'sellerCommune' => \App\Actions\Auth\RegisterClient::sellerRules()['commune'],
+            'whatsapp' => \App\Actions\Auth\RegisterClient::sellerRules()['whatsapp'],
+        ], ['agencyName.required_if' => 'Indiquez le nom de votre agence.'], [
+            'sellerType' => 'type de vendeur', 'agencyName' => 'nom de l\'agence', 'sellerCommune' => 'commune', 'whatsapp' => 'numéro WhatsApp',
+        ]);
+
+        \App\Actions\Auth\RegisterClient::saveSellerProfile($user, [
+            'seller_type' => $data['sellerType'],
+            'agency_name' => $data['agencyName'] ?? null,
+            'commune' => $data['sellerCommune'],
+            'whatsapp' => $data['whatsapp'],
+        ]);
+
+        $this->dispatch('toast', message: 'Profil vendeur enregistré.');
     }
 
     /* ======================== Compte ======================== */

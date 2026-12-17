@@ -27,8 +27,8 @@ class PropertyShow extends Component
 
     public function mount(Property $property): void
     {
-        // Les brouillons ne sont visibles que par l'admin (aperçu)
-        abort_unless($property->isPubliclyVisible() || auth()->user()?->isAdmin(), 404);
+        // Seules les annonces publiées sont publiques ; l'admin et le vendeur propriétaire voient un aperçu
+        abort_unless($property->isPubliclyVisible() || auth()->user()?->isAdmin() || $property->isOwnedBy(auth()->user()), 404);
 
         $this->property = $property;
 

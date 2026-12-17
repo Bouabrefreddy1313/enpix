@@ -123,12 +123,14 @@ class PropertyMediaService
     }
 
     /** @return Collection<int, Media> */
-    private function ownedMedia(Property $property): Collection
+    private function ownedMedia(Property $property, bool $withPending = false): Collection
     {
         return Media::query()
             ->where('model_type', $property->getMorphClass())
             ->where('model_id', $property->getKey())
-            ->whereIn('collection_name', ['cover', 'images', 'videos'])
+            ->whereIn('collection_name', $withPending
+                ? ['cover', 'images', 'videos', 'pending_images', 'pending_videos']
+                : ['cover', 'images', 'videos'])
             ->get();
     }
 
@@ -136,8 +138,11 @@ class PropertyMediaService
      * Compresse la photo en WebP (orientation EXIF corrigée, métadonnées supprimées,
      * redimensionnée à 2560 px max) puis l'ajoute à la collection "images".
      */
-    public function storeImage(Property $property, UploadedFile $file): Media
+    public function storeImage(Property $property, UploadedFile $file, string $collection = 'images', array $customProperties = []): Media
     {
+        // Empreinte du fichier d'origine : repère les photos identiques (doublons) lors de la validation
+        $sha1 = sha1_file($file->getRealPath()) ?: null;
+
         $dir = storage_path('app/tmp/webp');
         File::ensureDirectoryExists($dir);
         $webpPath = $dir.'/'.Str::uuid().'.webp';
@@ -150,14 +155,15 @@ class PropertyMediaService
         $media = $property->addMedia($webpPath) // déplacé (pas copié) dans le stockage medialibrary
             ->usingName($this->displayName($file))
             ->usingFileName($property->slug.'-'.Str::lower(Str::random(6)).'.webp')
-            ->toMediaCollection('images');
+            ->withCustomProperties(array_filter(['sha1' => $sha1]) + $customProperties)
+            ->toMediaCollection($collection);
 
         @unlink($file->getRealPath());
 
         return $media;
     }
 
-    public function storeVideo(Property $property, UploadedFile $file, ?UploadedFile $poster = null): Media
+    public function storeVideo(Property $property, UploadedFile $file, ?UploadedFile $poster = null, string $collection = 'videos', array $customProperties = []): Media
     {
         $extension = Str::lower($file->getClientOriginalExtension() ?: $file->guessExtension() ?: 'mp4');
 
@@ -165,8 +171,8 @@ class PropertyMediaService
             ->usingName($this->displayName($file))
             ->usingFileName($property->slug.'-video-'.Str::lower(Str::random(6)).'.'.$extension)
             // Avec une miniature du navigateur, pas d'extraction ffmpeg (voir Property::registerMediaConversions)
-            ->withCustomProperties($poster ? ['poster_from_browser' => true] : [])
-            ->toMediaCollection('videos');
+            ->withCustomProperties(($poster ? ['poster_from_browser' => true] : []) + $customProperties)
+            ->toMediaCollection($collection);
 
         if ($poster) {
             rescue(fn () => $this->storeVideoPoster($media, $poster), report: true);
@@ -191,6 +197,73 @@ class PropertyMediaService
         $media->markAsConversionGenerated('poster');
 
         @unlink($poster->getRealPath());
+    }
+
+    /* =========================================================
+     |  Modifications d'une annonce publiée (vendeur) : médias en attente
+     | ========================================================= */
+
+    /**
+     * Enregistre les nouveaux fichiers dans les collections "pending_*" : invisibles au public
+     * (propriété "approved" = false) jusqu'à la validation des modifications par l'admin.
+     *
+     * @param  array<string, UploadedFile>  $imageUploads
+     * @param  array<string, UploadedFile>  $videoUploads
+     * @param  array<string, UploadedFile>  $videoPosters
+     * @return list<int> ids des médias ajoutés
+     */
+    public function stagePending(Property $property, array $imageUploads, array $videoUploads, array $videoPosters = []): array
+    {
+        $ids = [];
+
+        foreach ($imageUploads as $file) {
+            $ids[] = $this->storeImage($property, $file, 'pending_images', ['approved' => false])->id;
+        }
+
+        foreach ($videoUploads as $key => $file) {
+            $ids[] = $this->storeVideo($property, $file, $videoPosters[$key] ?? null, 'pending_videos', ['approved' => false])->id;
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Validation des modifications : les médias ajoutés deviennent publics, les médias retirés sont supprimés.
+     *
+     * @param  array{added_media?: list<int>, removed_media?: list<int>}  $changes
+     */
+    public function applyPending(Property $property, array $changes): void
+    {
+        $owned = $this->ownedMedia($property, withPending: true)->keyBy('id');
+
+        foreach ((array) ($changes['removed_media'] ?? []) as $id) {
+            $owned->get((int) $id)?->delete();
+        }
+
+        foreach ((array) ($changes['added_media'] ?? []) as $id) {
+            $media = $owned->get((int) $id);
+
+            if ($media && str_starts_with($media->collection_name, 'pending_')) {
+                $media->collection_name = $media->collection_name === 'pending_videos' ? 'videos' : 'images';
+                $media->setCustomProperty('approved', true);
+                $media->save();
+            }
+        }
+
+        // La couverture a pu être retirée : la première photo restante prend sa place
+        if ($property->getMedia('cover')->isEmpty() && ($first = $property->refresh()->getFirstMedia('images'))) {
+            $first->collection_name = 'cover';
+            $first->save();
+        }
+    }
+
+    /** Modifications refusées : les médias proposés sont supprimés. */
+    public function discardPending(Property $property, array $changes): void
+    {
+        $this->ownedMedia($property, withPending: true)
+            ->whereIn('id', array_map('intval', (array) ($changes['added_media'] ?? [])))
+            ->filter(fn (Media $media) => str_starts_with($media->collection_name, 'pending_'))
+            ->each->delete();
     }
 
     private function displayName(UploadedFile $file): string

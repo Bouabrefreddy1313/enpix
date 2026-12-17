@@ -133,15 +133,19 @@ class PwaTest extends TestCase
         $conversation = Conversation::factory()->create(['user_id' => $this->client->id]);
         app(MessageService::class)->send($conversation, $this->client, 'Le bien est-il disponible ?');
 
+        // Admin abonné : cloche + push (+ e-mail s'il n'est pas en ligne)
         Notification::assertSentTo($this->admin, NewMessageReceived::class, function (NewMessageReceived $n, array $channels) use ($conversation) {
             $push = $n->toWebPush($this->admin, $n)->toArray();
 
-            return $channels === [WebPushChannel::class]
+            return in_array(WebPushChannel::class, $channels, true)
+                && in_array('database', $channels, true)
                 && $push['body'] === 'Le bien est-il disponible ?'
-                && $push['data']['url'] === route('admin.conversations.index', ['c' => $conversation->id])
+                && $push['data']['url'] === route('admin.conversations.index', ['c' => $conversation->id, 'type' => 'client_admin'])
                 && $push['tag'] === 'conversation-'.$conversation->id;
         });
-        Notification::assertNotSentTo($otherAdmin, NewMessageReceived::class);
+
+        // Admin non abonné : cloche (et e-mail), mais pas de push
+        Notification::assertSentTo($otherAdmin, NewMessageReceived::class, fn (NewMessageReceived $n, array $channels) => ! in_array(WebPushChannel::class, $channels, true) && in_array('database', $channels, true));
         Notification::assertNotSentTo($this->client, NewMessageReceived::class);
     }
 

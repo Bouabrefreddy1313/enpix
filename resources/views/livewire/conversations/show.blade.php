@@ -7,6 +7,8 @@
     $propertyUrl = $property && ! $property->trashed() && $property->isPubliclyVisible() ? route('properties.show', $property) : null;
     $thumb = $property?->coverUrl('thumb');
     $canReply = auth()->user()->can('reply', $conversation);
+    // Interlocuteur : toujours l'agence EnPix (jamais le vendeur ni le client)
+    $isSupport = $property === null && $conversation->property_id === null;
 
 @endphp
 
@@ -37,15 +39,22 @@
 
             <a @if ($propertyUrl) href="{{ $propertyUrl }}" wire:navigate @endif class="flex min-w-0 flex-1 items-center gap-3 rounded-xl py-1 pr-2 {{ $propertyUrl ? 'press hover:bg-page' : '' }}">
                 <span class="size-10 shrink-0 overflow-hidden rounded-lg bg-primary-light">
-                    @if ($thumb)
+                    @if ($isSupport)
+                        <img width="40" height="40" src="/icons/icon-192.png" alt="" class="size-full object-cover">
+                    @elseif ($thumb)
                         <img width="400" height="300" src="{{ $thumb }}" alt="" class="size-full object-cover">
                     @else
                         <span class="flex size-full items-center justify-center text-primary/50">@icon('home-modern', 'outline', 'size-5')</span>
                     @endif
                 </span>
                 <span class="min-w-0">
-                    <span class="block truncate text-sm leading-tight font-semibold text-navy">{{ $property?->title ?? 'Annonce supprimée' }}</span>
-                    <span class="block truncate text-xs font-semibold text-primary">{{ $property?->formatted_price }}</span>
+                    @if ($isSupport)
+                        <span class="block truncate text-sm leading-tight font-semibold text-navy">{{ config('app.name') }}</span>
+                        <span class="block truncate text-xs font-semibold text-primary">Équipe {{ config('app.name') }}</span>
+                    @else
+                        <span class="block truncate text-sm leading-tight font-semibold text-navy">{{ $property?->title ?? 'Annonce supprimée' }}</span>
+                        <span class="block truncate text-xs font-semibold text-primary">{{ config('app.name') }} · {{ $property?->formatted_price }}</span>
+                    @endif
                 </span>
             </a>
 
@@ -63,7 +72,13 @@
     {{-- ============================ FIL ============================ --}}
     <div class="px-3 pt-[calc(4.75rem+env(safe-area-inset-top))] pb-36 sm:px-4 lg:pt-20">
 
-        {{-- Carte du bien épinglée --}}
+        {{-- Carte du bien épinglée (ou présentation de l'agence pour le support) --}}
+        @if ($isSupport)
+        <div class="mb-4 flex items-center gap-3 rounded-2xl bg-card p-3 shadow-sm ring-1 ring-line/60">
+            <img width="48" height="48" src="/icons/icon-192.png" alt="" class="size-12 rounded-xl">
+            <p class="text-sm text-muted">Vous échangez avec l'équipe <strong class="text-navy">{{ config('app.name') }}</strong> : questions, visites, corrections de vos annonces…</p>
+        </div>
+        @else
         <div class="mb-4 flex items-center gap-3 rounded-2xl bg-card p-2.5 shadow-sm ring-1 ring-line/60">
             <span class="size-16 shrink-0 overflow-hidden rounded-xl bg-primary-light">
                 @if ($thumb)<img width="400" height="300" src="{{ $thumb }}" alt="" class="size-full object-cover">@endif
@@ -82,6 +97,8 @@
             @endif
         </div>
 
+        @endif
+
         @include('livewire.conversations.partials.thread', [
             'messages' => $messages,
             'hasOlder' => $this->hasOlder,
@@ -91,7 +108,7 @@
         ])
 
         {{-- Messages rapides (premier message) --}}
-        @if ($canReply && $this->isFirstMessage)
+        @if ($canReply && $this->isFirstMessage && ! auth()->user()->isSeller())
             <div x-show="pending.length === 0" class="mt-6 text-center">
                 <p class="mb-2 text-xs font-semibold tracking-wide text-muted uppercase">Questions fréquentes</p>
                 <div class="flex flex-wrap justify-center gap-2">

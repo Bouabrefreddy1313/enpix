@@ -19,20 +19,8 @@
 
     $link = fn (string $name, string $fallback = '#') => \Illuminate\Support\Facades\Route::has($name) ? route($name) : $fallback;
 
-    $tabs = [
-        // match : expression régulière sur le chemin (onglet actif recalculé en JS, voir ui.js)
-        ['label' => 'Accueil', 'icon' => 'home', 'href' => $link('home', url('/')), 'match' => '^/$'],
-        ['label' => 'Rechercher', 'icon' => 'magnifying-glass', 'href' => $link('properties.index'), 'match' => '^/annonces'],
-        ['label' => 'Favoris', 'icon' => 'heart', 'href' => $link('favorites.index'), 'match' => '^/favoris'],
-        // gate : pour un invité, ouvre le modal de connexion rapide au lieu de la page
-        ['label' => 'Messages', 'icon' => 'chat-bubble-left-right', 'href' => $link('conversations.index'), 'match' => '^/messages', 'badge' => (int) $unreadMessages, 'gate' => 'messages'],
-        [
-            'label' => 'Profil',
-            'icon' => 'user',
-            'href' => auth()->check() ? $link('profile', $link('settings.profile')) : $link('login'),
-            'match' => '^/(profil|settings|login|register)',
-        ],
-    ];
+    // Onglets selon le rôle (client / vendeur / admin) — voir App\Support\Navigation
+    $tabs = \App\Support\Navigation::tabs(auth()->user(), (int) $unreadMessages);
 
     $badgeText = fn (int $count) => $count > 99 ? '99+' : (string) $count;
     $path = '/'.ltrim(request()->path(), '/');
@@ -72,7 +60,7 @@
 
             {{-- Navigation desktop --}}
             <nav class="hidden items-center gap-1 lg:flex" aria-label="Navigation principale">
-                @foreach (array_slice($tabs, 0, 4) as $tab)
+                @foreach (collect($tabs)->reject(fn ($tab) => ! empty($tab['fab']))->take(4) as $tab)
                     <a href="{{ $tab['href'] }}" {{ $tabLink($tab) }} data-nav-match="{{ $tab['match'] }}" data-active="{{ $isActive($tab) ? 'true' : 'false' }}"
                         @if ($isActive($tab)) aria-current="page" @endif
                         class="press group/link relative inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-muted transition-colors hover:bg-slate-100 hover:text-navy data-[active=true]:bg-primary-light data-[active=true]:text-primary">
@@ -96,15 +84,9 @@
                     @icon('magnifying-glass', 'outline', 'size-6')
                 </a>
 
-                <a href="{{ $link('notifications.index') }}" wire:navigate
-                    class="press relative flex size-11 items-center justify-center rounded-full text-navy hover:bg-slate-100"
-                    aria-label="Notifications">
-                    @icon('bell', 'outline', 'size-6')
-                    @if ($unreadNotifications > 0)
-                        <span class="absolute top-2.5 right-2.5 size-2.5 rounded-full bg-danger ring-2 ring-white" aria-hidden="true"></span>
-                        <span class="sr-only">{{ $unreadNotifications }} notification(s) non lue(s)</span>
-                    @endif
-                </a>
+                @auth
+                    @livewire(\App\Livewire\NotificationBell::class, key('bell'))
+                @endauth
 
                 {{-- Compte (desktop) --}}
                 <div class="hidden lg:block">
@@ -127,6 +109,11 @@
                                 <a href="{{ $link('profile', $link('settings.profile')) }}" wire:navigate class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium hover:bg-slate-50">
                                     @icon('user', 'outline', 'size-5 text-muted') Mon profil
                                 </a>
+                                @if (auth()->user()->isSeller())
+                                    <a href="{{ route('seller.dashboard') }}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium hover:bg-slate-50">
+                                        @icon('squares-2x2', 'outline', 'size-5 text-muted') Espace vendeur
+                                    </a>
+                                @endif
                                 @role('admin')
                                     <a href="{{ $link('admin.dashboard') }}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium hover:bg-slate-50">
                                         @icon('squares-2x2', 'outline', 'size-5 text-muted') Administration
@@ -164,30 +151,7 @@
     {{-- ===================== BARRE D'ONGLETS (mobile) ===================== --}}
     {{-- @persist : conservée entre les pages ; masquée sur les écrans immersifs (fiche, chat) --}}
     @persist('app-tabbar')
-    <nav class="safe-bottom fixed inset-x-0 bottom-0 z-50 border-t border-line bg-white/90 backdrop-blur-lg group-data-[immersive]/body:hidden lg:hidden"
-        aria-label="Navigation">
-        <ul class="mx-auto grid h-16 max-w-md grid-cols-5">
-            @foreach ($tabs as $tab)
-                <li class="relative">
-                    <a href="{{ $tab['href'] }}" {{ $tabLink($tab) }} data-nav-match="{{ $tab['match'] }}" data-active="{{ $isActive($tab) ? 'true' : 'false' }}"
-                        @if ($isActive($tab)) aria-current="page" @endif
-                        class="press group/link flex h-full flex-col items-center justify-center gap-1 text-[11px] font-semibold text-slate-400 transition-colors hover:text-navy data-[active=true]:text-primary">
-                        <span class="animate-indicator-in absolute top-0 left-1/2 -ml-4 hidden h-1 w-8 rounded-b-full bg-primary group-data-[active=true]/link:block" aria-hidden="true"></span>
-
-                        <span class="relative">
-                            @icon($tab['icon'], 'outline', 'size-6 group-data-[active=true]/link:hidden')
-                            @icon($tab['icon'], 'solid', 'size-6 hidden group-data-[active=true]/link:block')
-                            @if (array_key_exists('badge', $tab))
-                                <span x-data="{ n: {{ (int) $tab['badge'] }} }" x-on:unread-count.window="n = $event.detail.count" x-show="n > 0" x-text="n > 99 ? '99+' : n" @if (! $tab['badge']) style="display: none" @endif
-                                    class="absolute -top-1.5 -right-2.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-danger px-1 text-[10px] leading-[18px] font-bold text-white ring-2 ring-white">{{ $badgeText($tab['badge']) }}</span>
-                            @endif
-                        </span>
-                        <span>{{ $tab['label'] }}</span>
-                    </a>
-                </li>
-            @endforeach
-        </ul>
-    </nav>
+    @include('partials.tabbar', ['tabs' => $tabs, 'isActive' => $isActive, 'tabLink' => $tabLink, 'badgeText' => $badgeText])
     @endpersist
 
     @auth

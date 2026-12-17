@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Inbox;
 
+use App\Enums\ConversationType;
 use App\Models\Conversation;
 use App\Models\Property;
 use App\Support\Chat;
@@ -40,6 +41,10 @@ class Index extends Component
     #[Url(as: 'q', except: '')]
     public string $search = '';
 
+    /** Circuit affiché : client_admin (Clients) ou vendeur_admin (Vendeurs). */
+    #[Url(as: 'type', except: 'client_admin')]
+    public string $type = 'client_admin';
+
     #[Url(as: 'bien', except: '')]
     public string $property = '';
 
@@ -53,8 +58,17 @@ class Index extends Component
             $this->tab = 'toutes';
         }
 
-        if ($this->selected && ! Conversation::query()->whereKey($this->selected)->exists()) {
-            $this->selected = null;
+        if (! in_array($this->type, ConversationType::values(), true)) {
+            $this->type = ConversationType::ClientAdmin->value;
+        }
+
+        if ($this->selected) {
+            $selected = Conversation::query()->find($this->selected);
+            $this->selected = $selected?->id;
+            // Lien direct (notification) : on affiche l'onglet du bon circuit
+            if ($selected) {
+                $this->type = $selected->type->value;
+            }
         }
     }
 
@@ -76,8 +90,13 @@ class Index extends Component
 
     public function updated(string $name): void
     {
-        if (in_array($name, ['tab', 'search', 'property'], true)) {
+        if (in_array($name, ['tab', 'search', 'property', 'type'], true)) {
             $this->perPage = self::PAGE_SIZE;
+        }
+
+        if ($name === 'type') {
+            $this->selected = null;
+            $this->property = '';
         }
     }
 
@@ -95,7 +114,7 @@ class Index extends Component
 
     public function refreshList(): void
     {
-        unset($this->conversations, $this->counts, $this->total);
+        unset($this->conversations, $this->counts, $this->total, $this->unreadByType);
     }
 
     public function loadMore(): void
@@ -111,6 +130,7 @@ class Index extends Component
         $digits = preg_replace('/\D/', '', $term);
 
         return Conversation::query()
+            ->where('type', $this->type)
             ->when($this->tab === 'non-lues', fn (Builder $q) => $q->where('admin_unread_count', '>', 0))
             ->when($this->tab === 'fermees', fn (Builder $q) => $q->where('status', 'fermee'))
             ->when($this->property !== '', fn (Builder $q) => $q->where('property_id', (int) $this->property))
@@ -154,11 +174,20 @@ class Index extends Component
     #[Computed]
     public function counts(): array
     {
+        $base = fn () => Conversation::query()->where('type', $this->type);
+
         return [
-            'toutes' => Conversation::query()->count(),
-            'non-lues' => Conversation::query()->where('admin_unread_count', '>', 0)->count(),
-            'fermees' => Conversation::query()->where('status', 'fermee')->count(),
+            'toutes' => $base()->count(),
+            'non-lues' => $base()->where('admin_unread_count', '>', 0)->count(),
+            'fermees' => $base()->where('status', 'fermee')->count(),
         ];
+    }
+
+    /** Badges des onglets Clients / Vendeurs : messages non lus par circuit. */
+    #[Computed]
+    public function unreadByType(): array
+    {
+        return \App\Support\UnreadMessages::adminByType();
     }
 
     /** Biens ayant au moins une conversation (filtre). */
@@ -166,7 +195,7 @@ class Index extends Component
     public function propertyOptions(): array
     {
         return Property::withTrashed()
-            ->whereHas('conversations')
+            ->whereHas('conversations', fn ($q) => $q->where('type', $this->type))
             ->orderBy('reference')
             ->get(['id', 'reference', 'title'])
             ->mapWithKeys(fn ($p) => [$p->id => $p->reference.' — '.\Illuminate\Support\Str::limit($p->title, 40)])

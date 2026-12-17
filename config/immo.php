@@ -19,7 +19,8 @@ return [
     |--------------------------------------------------------------------------
     | Numéro WhatsApp au format international, chiffres uniquement (ex. 2250700000000).
     */
-    'phone' => env('IMMO_PHONE', '+225 07 00 00 00 00'),
+    // Numéro de l'agence EnPix affiché sur les annonces (« Appeler ») — jamais celui du vendeur
+    'phone' => env('AGENCY_PHONE', env('IMMO_PHONE', '+225 07 00 00 00 00')),
     'whatsapp' => env('IMMO_WHATSAPP', '2250700000000'),
     'whatsapp_message' => 'Bonjour, je cherche un bien immobilier à Abidjan.',
 

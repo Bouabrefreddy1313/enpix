@@ -24,6 +24,12 @@ class User extends Authenticatable // implements MustVerifyEmail
 
     public const ROLE_CLIENT = 'client';
 
+    /** Propriétaire ou agence qui dépose des biens (validés par l'admin). */
+    public const ROLE_SELLER = 'vendeur';
+
+    /** Un utilisateur n'a qu'un seul rôle. */
+    public const ROLES = [self::ROLE_ADMIN, self::ROLE_SELLER, self::ROLE_CLIENT];
+
     /**
      * The attributes that are mass assignable.
      *
@@ -64,7 +70,7 @@ class User extends Authenticatable // implements MustVerifyEmail
 
     /* ---------------------------- Relations ---------------------------- */
 
-    /** Conversations ouvertes par ce client (une par bien). */
+    /** Conversations de cet utilisateur avec l'admin (client : une par bien ; vendeur : support + ses biens). */
     public function conversations(): HasMany
     {
         return $this->hasMany(Conversation::class);
@@ -93,11 +99,60 @@ class User extends Authenticatable // implements MustVerifyEmail
         return $this->hasMany(PageVisit::class);
     }
 
+    /** Profil vendeur (type, agence, WhatsApp, vérification) — jamais exposé aux clients. */
+    public function sellerProfile(): HasOne
+    {
+        return $this->hasOne(SellerProfile::class);
+    }
+
+    /** Annonces déposées par ce vendeur (ou créées par cet admin). */
+    public function properties(): HasMany
+    {
+        return $this->hasMany(Property::class);
+    }
+
     /* ------------------------------ Helpers ---------------------------- */
 
     public function isAdmin(): bool
     {
         return $this->hasRole(self::ROLE_ADMIN);
+    }
+
+    public function isSeller(): bool
+    {
+        return $this->hasRole(self::ROLE_SELLER);
+    }
+
+    /** Client = ni admin ni vendeur (les comptes sans rôle sont traités comme des clients). */
+    public function isClient(): bool
+    {
+        return ! $this->isAdmin() && ! $this->isSeller();
+    }
+
+    /** Rôle unique de l'utilisateur : admin, vendeur ou client. */
+    public function primaryRole(): string
+    {
+        return match (true) {
+            $this->isAdmin() => self::ROLE_ADMIN,
+            $this->isSeller() => self::ROLE_SELLER,
+            default => self::ROLE_CLIENT,
+        };
+    }
+
+    /** Vendeur suspendu par l'admin : ses annonces sont masquées et il ne peut plus publier. */
+    public function isSuspendedSeller(): bool
+    {
+        return $this->isSeller() && (bool) $this->sellerProfile?->isSuspended();
+    }
+
+    /** Page d'accueil après connexion selon le rôle. */
+    public function homeUrl(): string
+    {
+        return match ($this->primaryRole()) {
+            self::ROLE_ADMIN => route('admin.dashboard'),
+            self::ROLE_SELLER => route('seller.dashboard'),
+            default => route('home'),
+        };
     }
 
     public function hasFavorited(Property|int $property): bool

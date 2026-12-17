@@ -20,14 +20,15 @@ Broadcast::channel('App.Models.User.{id}', function ($user, $id) {
  * Le tableau renvoyé identifie le membre sur le canal de présence ("en train d'écrire…", "dans la discussion").
  */
 Broadcast::channel('conversation.{conversation}', function (User $user, Conversation $conversation) {
-    if (! $user->isAdmin() && $conversation->user_id !== $user->id) {
+    // Même règle que ConversationPolicy::view : circuit client ↔ admin OU vendeur ↔ admin, jamais croisé
+    if (! $user->can('view', $conversation)) {
         return false;
     }
 
     return [
         'id' => $user->id,
         'name' => $user->isAdmin() ? config('app.name') : str($user->name)->before(' ')->toString(),
-        'role' => $user->isAdmin() ? 'admin' : 'client',
+        'role' => $user->primaryRole(),
     ];
 });
 

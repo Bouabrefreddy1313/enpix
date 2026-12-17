@@ -10,6 +10,18 @@
 const loadGLightbox = () =>
     Promise.all([import('glightbox'), import('glightbox/dist/css/glightbox.min.css')]).then(([module]) => module.default);
 
+/**
+ * Lecteur vidéo Plyr, hébergé sur le site (et non sur cdn.plyr.io) : la politique de sécurité (CSP)
+ * de la production bloque les scripts externes, ce qui empêchait la lecture des vidéos en ligne.
+ * GLightbox utilise window.Plyr s'il existe déjà ; chargé seulement si l'annonce a des vidéos.
+ */
+const loadPlyr = () =>
+    Promise.all([import('plyr'), import('plyr/dist/plyr.css?url'), import('../../node_modules/plyr/dist/plyr.svg?url')]).then(([module, css, svg]) => {
+        window.Plyr = module.default;
+
+        return { css: css.default, iconUrl: svg.default };
+    });
+
 export default function gallery(items = []) {
     let lightbox = null;
 
@@ -28,8 +40,18 @@ export default function gallery(items = []) {
             if (!items.length) return;
 
             if (!lightbox) {
-                const GLightbox = await loadGLightbox();
+                const hasVideo = items.some((item) => item.type === 'video');
+                const [GLightbox, plyr] = await Promise.all([loadGLightbox(), hasVideo ? loadPlyr() : null]);
+
                 lightbox = GLightbox({
+                    ...(plyr && {
+                        plyr: {
+                            css: plyr.css,
+                            js: '', // window.Plyr est déjà défini : rien à télécharger
+                            // Icônes du lecteur servies par le site (pas de requête vers cdn.plyr.io)
+                            config: { iconUrl: plyr.iconUrl },
+                        },
+                    }),
                     elements: items.map((item) =>
                         item.type === 'video'
                             ? { href: item.src, type: 'video', source: 'local', width: '960px' }

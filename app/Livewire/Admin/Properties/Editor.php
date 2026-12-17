@@ -125,7 +125,7 @@ class Editor extends Component
         }
     }
 
-    private function validateStep(int $step): void
+    protected function validateStep(int $step): void
     {
         $this->form->normalize();
 
@@ -158,12 +158,12 @@ class Editor extends Component
         $validator = Validator::make(['file' => $file], [
             // Type réel détecté dans le contenu (mimetypes) + extension cohérente (fichiers "photo.php.jpg" refusés)
             'file' => $isVideo
-                ? ['bail', 'file', 'max:'.config('immo.media.video_max_kb'), 'extensions:mp4,mov', 'mimetypes:'.implode(',', config('immo.media.video_mimes')), new \App\Rules\RealFileType(\App\Rules\RealFileType::VIDEOS)]
+                ? ['bail', 'file', 'max:'.$this->videoMaxKb(), 'extensions:mp4,mov', 'mimetypes:'.implode(',', config('immo.media.video_mimes')), new \App\Rules\RealFileType(\App\Rules\RealFileType::VIDEOS)]
                 : ['bail', 'file', 'max:'.config('immo.media.image_max_kb'), 'extensions:jpg,jpeg,png,webp', 'mimetypes:'.implode(',', config('immo.media.image_mimes')), \App\Rules\RealFileType::images()],
         ], [
             'file.extensions' => $isVideo ? 'Extension non acceptée (MP4 ou MOV).' : 'Extension non acceptée (JPG, PNG ou WebP).',
             'file.mimetypes' => $isVideo ? 'Format vidéo non accepté (MP4 ou MOV).' : 'Format non accepté (JPG, PNG ou WebP).',
-            'file.max' => $isVideo ? 'Vidéo trop lourde (100 Mo maximum).' : 'Image trop lourde (10 Mo maximum).',
+            'file.max' => $isVideo ? 'Vidéo trop lourde ('.(int) ($this->videoMaxKb() / 1024).' Mo maximum).' : 'Image trop lourde (10 Mo maximum).',
         ]);
 
         if ($validator->fails()) {
@@ -175,8 +175,8 @@ class Editor extends Component
         $key = Str::lower(Str::random(12));
 
         if ($isVideo) {
-            if (count($this->videoOrder) >= PropertyMediaService::MAX_VIDEOS) {
-                $this->toast('Maximum '.PropertyMediaService::MAX_VIDEOS.' vidéos par annonce.', 'error');
+            if (count($this->videoOrder) >= $this->maxVideos()) {
+                $this->toast('Maximum '.$this->maxVideos().' vidéos par annonce.', 'error');
 
                 return;
             }
@@ -185,8 +185,8 @@ class Editor extends Component
             $this->videoOrder[] = 'upload:'.$key;
             $this->lastVideoKey = $key;
         } else {
-            if (count($this->imageOrder) >= PropertyMediaService::MAX_IMAGES) {
-                $this->toast('Maximum '.PropertyMediaService::MAX_IMAGES.' photos par annonce.', 'error');
+            if (count($this->imageOrder) >= $this->maxImages()) {
+                $this->toast('Maximum '.$this->maxImages().' photos par annonce.', 'error');
 
                 return;
             }
@@ -259,7 +259,7 @@ class Editor extends Component
         $this->videoOrder = $this->moveKey($this->videoOrder, $key, $position);
     }
 
-    private function forgetMediaKey(string $key, array &$order, array &$pending): void
+    protected function forgetMediaKey(string $key, array &$order, array &$pending): void
     {
         if (! in_array($key, $order, true)) {
             return;
@@ -275,7 +275,7 @@ class Editor extends Component
         }
     }
 
-    private function moveKey(array $order, string $key, int $position): array
+    protected function moveKey(array $order, string $key, int $position): array
     {
         if (! in_array($key, $order, true)) {
             return $order;
@@ -287,14 +287,14 @@ class Editor extends Component
         return $order;
     }
 
-    private function validateMediaLimits(): void
+    protected function validateMediaLimits(): void
     {
-        if (count($this->imageOrder) > PropertyMediaService::MAX_IMAGES) {
-            throw ValidationException::withMessages(['media' => 'Maximum '.PropertyMediaService::MAX_IMAGES.' photos par annonce.']);
+        if (count($this->imageOrder) > $this->maxImages()) {
+            throw ValidationException::withMessages(['media' => 'Maximum '.$this->maxImages().' photos par annonce.']);
         }
 
-        if (count($this->videoOrder) > PropertyMediaService::MAX_VIDEOS) {
-            throw ValidationException::withMessages(['media' => 'Maximum '.PropertyMediaService::MAX_VIDEOS.' vidéos par annonce.']);
+        if (count($this->videoOrder) > $this->maxVideos()) {
+            throw ValidationException::withMessages(['media' => 'Maximum '.$this->maxVideos().' vidéos par annonce.']);
         }
     }
 
@@ -388,6 +388,7 @@ class Editor extends Component
 
         $property = $this->property ?? new Property;
         $isNew = ! $property->exists;
+        $from = $isNew ? null : $property->status;
 
         $property->status = match ($intent) {
             'draft' => PropertyStatus::Brouillon,
@@ -395,7 +396,19 @@ class Editor extends Component
             default => $property->status ?? PropertyStatus::Brouillon,
         };
 
-        DB::transaction(fn () => $property->fill($this->form->payload())->save());
+        DB::transaction(function () use ($property, $isNew, $from) {
+            // Annonce de l'agence : l'admin en est le propriétaire, publiée sans validation
+            if ($isNew) {
+                $property->user_id = auth()->id();
+            }
+
+            $property->fill($this->form->payload())->save();
+
+            if ($isNew || $from !== $property->status) {
+                app(\App\Services\PropertyModerationService::class)->log($property, $from, $property->status, auth()->user(),
+                    $isNew ? 'Annonce créée par l\'agence.' : 'Statut modifié par l\'agence.');
+            }
+        });
 
         try {
             $mediaService->sync(
@@ -428,7 +441,38 @@ class Editor extends Component
         $this->redirectRoute('admin.properties.index', navigate: true);
     }
 
-    private function toast(string $message, string $type = 'success'): void
+    /* =========================================================
+     |  Paramètres (surchargés par l'éditeur du vendeur)
+     | ========================================================= */
+
+    public function maxImages(): int
+    {
+        return PropertyMediaService::MAX_IMAGES;
+    }
+
+    public function maxVideos(): int
+    {
+        return PropertyMediaService::MAX_VIDEOS;
+    }
+
+    /** Taille maximale d'une vidéo (Ko). */
+    public function videoMaxKb(): int
+    {
+        return (int) config('immo.media.video_max_kb');
+    }
+
+    /** Éditeur du vendeur : pas de mise en avant, soumission à la validation, aperçu. */
+    public function isSellerMode(): bool
+    {
+        return false;
+    }
+
+    public function backUrl(): string
+    {
+        return route('admin.properties.index');
+    }
+
+    protected function toast(string $message, string $type = 'success'): void
     {
         $this->dispatch('toast', message: $message, type: $type);
     }

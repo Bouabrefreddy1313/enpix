@@ -63,6 +63,35 @@ class Dashboard extends Component
     }
 
     /** Clé qui change avec la période : force la recréation des graphiques Chart.js. */
+    /**
+     * Validation des annonces des vendeurs : en attente, temps moyen de validation (période), nouveaux vendeurs.
+     *
+     * @return array{pending: int, avg_hours: ?float, new_sellers: int}
+     */
+    #[Computed]
+    public function moderation(): array
+    {
+        $stats = $this->stats;
+
+        // Délai entre la soumission (passage en attente) et la décision suivante de l'admin
+        $decisions = \App\Models\PropertyStatusLog::query()
+            ->whereIn('to_status', ['publie', 'refuse', 'a_corriger'])
+            ->where('from_status', 'en_attente')
+            ->whereBetween('created_at', [$stats->from, $stats->to])
+            ->with('property:id,submitted_at')
+            ->get(['id', 'property_id', 'created_at']);
+
+        $hours = $decisions
+            ->filter(fn ($log) => $log->property?->submitted_at && $log->property->submitted_at->lte($log->created_at))
+            ->map(fn ($log) => $log->property->submitted_at->diffInMinutes($log->created_at) / 60);
+
+        return [
+            'pending' => \App\Models\Property::query()->awaitingModeration()->count(),
+            'avg_hours' => $hours->isNotEmpty() ? round($hours->avg(), 1) : null,
+            'new_sellers' => \App\Models\User::role(\App\Models\User::ROLE_SELLER)->whereBetween('created_at', [$stats->from, $stats->to])->count(),
+        ];
+    }
+
     public function chartKey(): string
     {
         return $this->stats->from->timestamp.'-'.$this->stats->to->timestamp;

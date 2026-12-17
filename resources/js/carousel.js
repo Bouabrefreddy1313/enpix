@@ -7,7 +7,15 @@
  * </div>
  *
  * Détruit proprement à la navigation (wire:navigate) via destroy().
+ *
+ * Liens wire:navigate dans les slides : Swiper annule "pointerdown" (pour le glissement), ce qui supprime
+ * "mousedown" ; or Livewire démarre la navigation sur mousedown et se contente d'annuler le clic.
+ * Sans correctif, les cartes du carrousel n'étaient donc pas cliquables. Ici, un vrai clic (pas un
+ * glissement) lance la navigation nous-mêmes.
  */
+
+/** Le lien utilise-t-il wire:navigate (ou wire:navigate.hover) ? */
+const isLivewireLink = (link) => link.getAttributeNames().some((name) => name.startsWith('wire:navigate'));
 // Swiper est chargé à la demande : seules les pages avec un carrousel le téléchargent
 const loadSwiper = () =>
     Promise.all([
@@ -20,6 +28,7 @@ const loadSwiper = () =>
 export default function carousel(options = {}) {
     return {
         swiper: null,
+        onClick: null,
 
         async init() {
             const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -48,9 +57,30 @@ export default function carousel(options = {}) {
                 },
                 ...options,
             });
+
+            this.onClick = (event) => {
+                const link = event.target.closest('a[href]');
+
+                // Glissement en cours (allowClick = false) : Swiper bloque déjà le clic
+                if (!link || !isLivewireLink(link) || !this.swiper?.allowClick || event.button > 0) return;
+
+                event.preventDefault();
+
+                // Ctrl / Cmd / Maj + clic : nouvel onglet, comme un lien classique
+                if (event.metaKey || event.ctrlKey || event.shiftKey) {
+                    window.open(link.href, '_blank', 'noopener');
+                } else if (window.Livewire?.navigate) {
+                    window.Livewire.navigate(link.href);
+                } else {
+                    window.location.assign(link.href);
+                }
+            };
+
+            this.$refs.swiper.addEventListener('click', this.onClick);
         },
 
         destroy() {
+            if (this.onClick) this.$refs.swiper?.removeEventListener('click', this.onClick);
             this.swiper?.destroy(true, true);
             this.swiper = null;
         },

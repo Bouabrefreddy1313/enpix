@@ -21,6 +21,9 @@
 @source "../views/livewire/home";
 @source "../views/livewire/placeholders";
 @source "../views/livewire/auth";
+@source "../views/livewire/seller";
+@source "../views/livewire/notification-bell.blade.php";
+@source "../views/livewire/property";
 @source "../views/legal";
 @source "../views/offline.blade.php";
 @source "../js";

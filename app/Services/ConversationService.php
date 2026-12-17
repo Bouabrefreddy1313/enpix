@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\ConversationStatus;
+use App\Enums\ConversationType;
 use App\Events\ConversationStarted;
 use App\Models\Conversation;
 use App\Models\Property;
@@ -18,12 +19,31 @@ class ConversationService
     {
         $conversation = Conversation::query()->createOrFirst(
             ['property_id' => $property->id, 'user_id' => $client->id],
-            ['status' => ConversationStatus::Ouverte],
+            ['type' => ConversationType::ClientAdmin, 'status' => ConversationStatus::Ouverte],
         );
 
         if ($conversation->wasRecentlyCreated) {
             rescue(fn () => ConversationStarted::dispatch($conversation->setRelations(['client' => $client, 'property' => $property])), report: true);
         }
+
+        if (! $conversation->isOpen()) {
+            $conversation->update(['status' => ConversationStatus::Ouverte]);
+        }
+
+        return $conversation;
+    }
+
+    /**
+     * Conversation vendeur ↔ admin : une par annonce du vendeur, plus une conversation « support » (sans bien).
+     * Ouverte par le vendeur (« Écrire à EnPix ») ou par l'admin (« Contacter le vendeur à propos de ce bien »).
+     */
+    public function openWithSeller(User $seller, ?Property $property = null): Conversation
+    {
+        $attributes = ['type' => ConversationType::VendeurAdmin, 'user_id' => $seller->id, 'property_id' => $property?->id];
+
+        $conversation = $property
+            ? Conversation::query()->createOrFirst(['property_id' => $property->id, 'user_id' => $seller->id], $attributes + ['status' => ConversationStatus::Ouverte])
+            : Conversation::query()->firstOrCreate($attributes, ['status' => ConversationStatus::Ouverte]);
 
         if (! $conversation->isOpen()) {
             $conversation->update(['status' => ConversationStatus::Ouverte]);

@@ -18,7 +18,7 @@ class RegisterForm extends Form
     public const STARTED_AT_KEY = 'auth.register_started_at';
 
     /** Champs validés en direct (à la sortie du champ). */
-    public const LIVE_FIELDS = ['name', 'phone', 'email', 'password', 'password_confirmation', 'terms'];
+    public const LIVE_FIELDS = ['name', 'phone', 'email', 'password', 'password_confirmation', 'terms', 'seller_type', 'agency_name', 'commune', 'whatsapp'];
 
     public string $name = '';
 
@@ -31,6 +31,18 @@ class RegisterForm extends Form
     public string $password_confirmation = '';
 
     public bool $terms = false;
+
+    /** client (« Je cherche un logement ») ou vendeur (« Je propose un bien »). */
+    public string $account_type = 'client';
+
+    // Profil vendeur
+    public string $seller_type = 'particulier';
+
+    public string $agency_name = '';
+
+    public string $commune = '';
+
+    public string $whatsapp = '';
 
     /** Champ piège invisible : doit rester vide. */
     public string $website = '';

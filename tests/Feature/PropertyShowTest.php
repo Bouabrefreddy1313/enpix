@@ -78,11 +78,15 @@ class PropertyShowTest extends TestCase
         $this->actingAs($admin)->get(route('properties.show', $draft))->assertOk()->assertSee('aperçu visible uniquement');
     }
 
-    public function test_sold_property_stays_visible_but_cannot_be_discussed(): void
+    public function test_only_published_properties_are_public(): void
     {
-        $sold = Property::factory()->create(['status' => PropertyStatus::Vendu]);
+        // Seules les annonces publiées sont visibles (règle des vendeurs : validation par l'admin)
+        foreach ([PropertyStatus::Vendu, PropertyStatus::Loue, PropertyStatus::EnAttente, PropertyStatus::Refuse, PropertyStatus::ACorriger, PropertyStatus::Brouillon] as $status) {
+            $property = Property::factory()->create(['status' => $status]);
+            $this->get(route('properties.show', $property))->assertNotFound();
+        }
 
-        $this->get(route('properties.show', $sold))->assertOk()->assertSee('Ce bien a été vendu')->assertSee('Indisponible');
+        $this->get(route('properties.show', $this->property()))->assertOk();
     }
 
     public function test_similar_properties_are_listed(): void

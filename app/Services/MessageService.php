@@ -130,16 +130,16 @@ class MessageService
     }
 
     /**
-     * Notification push (application fermée) : à l'agence si le client écrit, au client sinon.
-     * Envoyée en file d'attente ; uniquement aux utilisateurs ayant activé les notifications.
+     * Notification "nouveau message" (cloche, push si abonné, e-mail si hors ligne) :
+     * à l'agence si le client / vendeur écrit, au participant sinon. Envoyée en file d'attente.
      */
     private function pushToRecipients(Message $message): void
     {
         $conversation = $message->conversation;
 
         $recipients = $message->sender_id === $conversation->user_id
-            ? User::role(User::ROLE_ADMIN)->whereHas('pushSubscriptions')->get()
-            : User::query()->whereKey($conversation->user_id)->whereHas('pushSubscriptions')->get();
+            ? User::role(User::ROLE_ADMIN)->get()
+            : User::query()->whereKey($conversation->user_id)->get();
 
         if ($recipients->isNotEmpty()) {
             rescue(fn () => Notification::send($recipients, new NewMessageReceived($message)), report: true);

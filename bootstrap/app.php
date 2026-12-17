@@ -26,6 +26,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             // Statistiques de visite des pages publiques
             'track' => \App\Http\Middleware\TrackVisit::class,
+            // Rôle unique du compte : account:vendeur, account:client,vendeur
+            'account' => \App\Http\Middleware\EnsureAccountType::class,
             // spatie/laravel-permission
             'role' => \Spatie\Permission\Middleware\RoleMiddleware::class,
             'permission' => \Spatie\Permission\Middleware\PermissionMiddleware::class,

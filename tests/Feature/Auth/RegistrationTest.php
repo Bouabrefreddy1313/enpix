@@ -22,7 +22,7 @@ class RegistrationTest extends TestCase
     /** Formulaire rempli avec des valeurs valides (surcharges possibles). */
     private function filledForm(array $overrides = [])
     {
-        $component = Volt::test('auth.register');
+        $component = Volt::test('auth.register')->call('choose', 'client');
         $this->travel(3)->seconds(); // délai minimal anti-robot
 
         foreach (array_merge([
@@ -41,9 +41,14 @@ class RegistrationTest extends TestCase
 
     public function test_registration_screen_can_be_rendered(): void
     {
+        // Étape 1 : choix du type de compte
         $this->get('/register')
             ->assertOk()
-            ->assertSee('Créer un compte')
+            ->assertSee('Je cherche un logement')
+            ->assertSee('Je propose un bien');
+
+        // Étape 2 : formulaire
+        Volt::test('auth.register')->call('choose', 'client')
             ->assertSee('+225')
             ->assertSee('inputmode="tel"', false)
             ->assertSee(route('legal.terms'))
@@ -98,6 +103,7 @@ class RegistrationTest extends TestCase
     public function test_fields_are_validated_when_leaving_them(): void
     {
         Volt::test('auth.register')
+            ->call('choose', 'client')
             ->set('form.name', 'Al')
             ->assertHasErrors('form.name')
             ->assertSee('aria-invalid="true"', false)

@@ -21,7 +21,10 @@ final class AuthIntent
 {
     public const SESSION_KEY = 'auth.intent';
 
-    public const ACTIONS = ['chat', 'favorite', 'messages'];
+    public const ACTIONS = ['chat', 'favorite', 'messages', 'favorites'];
+
+    /** Actions sans bien associé. */
+    private const WITHOUT_PROPERTY = ['messages', 'favorites'];
 
     /**
      * @return array{action: string, property: ?int}|null  contexte valide, ou null
@@ -34,7 +37,7 @@ final class AuthIntent
 
         $id = filter_var($propertyId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null;
 
-        if ($action !== 'messages' && $id === null) {
+        if (! in_array($action, self::WITHOUT_PROPERTY, true) && $id === null) {
             return null;
         }
 
@@ -59,11 +62,13 @@ final class AuthIntent
      */
     public static function resolve(User $user, ?array $intent): array
     {
-        if ($user->isAdmin()) {
+        // Admin → /admin, vendeur → /vendeur (sauf page de leur espace demandée avant la connexion)
+        if ($user->isAdmin() || $user->isSeller()) {
             $intended = session()->pull('url.intended');
+            $space = url($user->isAdmin() ? '/admin' : '/vendeur');
 
             return [
-                'redirect' => is_string($intended) && str_starts_with($intended, url('/admin')) ? $intended : route('admin.dashboard'),
+                'redirect' => is_string($intended) && str_starts_with($intended, $space) ? $intended : $user->homeUrl(),
                 'favorited' => null,
             ];
         }
@@ -95,6 +100,11 @@ final class AuthIntent
                 session()->forget('url.intended');
 
                 return ['redirect' => route('conversations.index'), 'favorited' => null];
+
+            case 'favorites':
+                session()->forget('url.intended');
+
+                return ['redirect' => route('favorites.index'), 'favorited' => null];
         }
 
         return ['redirect' => null, 'favorited' => null];

@@ -44,6 +44,7 @@ class Details extends Component
     {
         return Conversation::query()
             ->where('user_id', $this->conversation->user_id)
+            ->where('type', $this->conversation->type)
             ->whereKeyNot($this->conversation->id)
             ->with(['property' => fn ($q) => $q->select('id', 'title', 'reference', 'deleted_at')])
             ->inboxOrder()
@@ -119,9 +120,15 @@ class Details extends Component
 
     public function render()
     {
+        $property = $this->conversation->property;
+        $owner = $property?->owner()->with('sellerProfile')->first();
+
         return view('livewire.admin.inbox.details', [
             'client' => $this->conversation->client,
-            'property' => $this->conversation->property,
+            'property' => $property,
+            // Vendeur du bien : visible UNIQUEMENT par l'admin (jamais par le client)
+            'seller' => $owner?->isSeller() ? $owner : null,
+            'isSellerThread' => $this->conversation->isWithSeller(),
         ]);
     }
 }

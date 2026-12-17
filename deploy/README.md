@@ -346,6 +346,30 @@ Pour désinscrire un ancien service worker dans Chrome (s'il sert une version p�
 
 ---
 
+## D. Mise à jour « Espace vendeurs » (Hostinger, PHP 8.3)
+
+Toutes les migrations sont sûres sur des données existantes :
+- les statuts actuels des annonces sont conservés ;
+- les annonces existantes sont attribuées au premier administrateur ;
+- toutes les conversations existantes deviennent des conversations « client ».
+
+1. **Avant tout** : sauvegardez la base (hPanel → Bases de données → phpMyAdmin → Exporter).
+2. Envoyez les fichiers (avec `public/build`), puis en SSH, dans le dossier du projet :
+
+```bash
+/opt/alt/php83/usr/bin/php artisan down
+/opt/alt/php83/usr/bin/php artisan migrate --force
+/opt/alt/php83/usr/bin/php artisan db:seed --class=RoleSeeder --force
+/opt/alt/php83/usr/bin/php artisan optimize:clear
+/opt/alt/php83/usr/bin/php artisan optimize
+/opt/alt/php83/usr/bin/php artisan up
+```
+
+3. Dans `.env`, renommez `IMMO_PHONE` en `AGENCY_PHONE` (l'ancien nom reste accepté), puis relancez `optimize`.
+4. La tâche cron `queue:work` doit rester active : les notifications par e-mail des vendeurs et des admins passent par la file d'attente.
+
+---
+
 ## Rappels de sécurité
 
 - `APP_DEBUG=false` en production, et `.env` jamais accessible depuis Internet (racine web = `/public`).

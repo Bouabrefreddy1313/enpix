@@ -81,6 +81,10 @@ class Property extends Model implements HasMedia
             'is_featured' => 'boolean',
             'views_count' => 'integer',
             'published_at' => 'datetime',
+            'submitted_at' => 'datetime',
+            'validated_at' => 'datetime',
+            'pending_changes' => 'array',
+            'flags' => 'array',
         ];
     }
 
@@ -175,6 +179,30 @@ class Property extends Model implements HasMedia
         return $this->hasMany(Conversation::class);
     }
 
+    /** Conversations client ↔ admin sur ce bien (« personnes intéressées »). */
+    public function clientConversations(): HasMany
+    {
+        return $this->hasMany(Conversation::class)->where('type', \App\Enums\ConversationType::ClientAdmin);
+    }
+
+    /** Propriétaire de l'annonce (vendeur, ou admin pour les annonces de l'agence). Jamais affiché aux clients. */
+    public function owner(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
+    /** Admin qui a validé l'annonce. */
+    public function validator(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(User::class, 'validated_by');
+    }
+
+    /** Journal des changements de statut (du plus récent au plus ancien). */
+    public function statusLogs(): HasMany
+    {
+        return $this->hasMany(PropertyStatusLog::class)->latest('created_at')->latest('id');
+    }
+
     /** Tous les messages échangés à propos de ce bien (toutes conversations confondues). */
     public function messages(): HasManyThrough
     {
@@ -197,13 +225,34 @@ class Property extends Model implements HasMedia
      | -----------------------------------------------------------------
      */
 
-    /** Annonces visibles publiquement. */
+    /**
+     * Annonces visibles publiquement : publiées (validées par l'admin), dont le vendeur n'est pas suspendu.
+     * À utiliser PARTOUT côté public (accueil, recherche, fiche, biens similaires, favoris…).
+     */
     #[Scope]
     protected function published(Builder $query): void
     {
         $query->where('status', PropertyStatus::Publie)
             ->whereNotNull('published_at')
-            ->where('published_at', '<=', now());
+            ->where('published_at', '<=', now())
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')
+                ->from('seller_profiles')
+                ->whereColumn('seller_profiles.user_id', 'properties.user_id')
+                ->whereNotNull('seller_profiles.suspended_at'));
+    }
+
+    /** Annonces d'un propriétaire. */
+    #[Scope]
+    protected function ownedBy(Builder $query, User $user): void
+    {
+        $query->where('user_id', $user->id);
+    }
+
+    /** File de validation : annonces soumises ou annonces publiées avec des modifications en attente. */
+    #[Scope]
+    protected function awaitingModeration(Builder $query): void
+    {
+        $query->where(fn (Builder $q) => $q->where('status', PropertyStatus::EnAttente)->orWhereNotNull('pending_changes'));
     }
 
     #[Scope]
@@ -310,14 +359,34 @@ class Property extends Model implements HasMedia
     }
 
     /**
-     * Visible sur le site (fiche accessible) : publiée, réservée, louée ou vendue — jamais un brouillon.
-     * Les biens loués / vendus restent consultables pour ne pas casser les liens partagés.
+     * Visible sur le site : uniquement une annonce publiée (validée) dont le vendeur n'est pas suspendu.
+     * Même règle que le scope published().
      */
     public function isPubliclyVisible(): bool
     {
-        return $this->status !== PropertyStatus::Brouillon
-            && $this->published_at !== null
-            && $this->published_at->isPast();
+        return $this->isPublished() && ! $this->ownerIsSuspended();
+    }
+
+    public function ownerIsSuspended(): bool
+    {
+        if ($this->user_id === null) {
+            return false;
+        }
+
+        return $this->relationLoaded('owner')
+            ? (bool) $this->owner?->sellerProfile?->isSuspended()
+            : SellerProfile::query()->where('user_id', $this->user_id)->whereNotNull('suspended_at')->exists();
+    }
+
+    public function isOwnedBy(?User $user): bool
+    {
+        return $user !== null && $this->user_id !== null && $this->user_id === $user->id;
+    }
+
+    /** Des modifications du vendeur attendent-elles la validation de l'admin ? */
+    public function hasPendingChanges(): bool
+    {
+        return ! empty($this->pending_changes);
     }
 
     /** URL de l'image principale (cover, sinon première image), conversion au choix. */
@@ -350,38 +419,48 @@ class Property extends Model implements HasMedia
         $this->addMediaCollection('videos')
             ->acceptsMimeTypes(config('immo.media.video_mimes'))
             ->acceptsFile(fn (File $file) => $file->size <= $videoMaxBytes);
+
+        // Médias ajoutés par un vendeur à une annonce DÉJÀ publiée : invisibles au public tant que
+        // l'admin n'a pas approuvé les modifications (ils passent alors dans "images" / "videos").
+        $this->addMediaCollection('pending_images')
+            ->acceptsMimeTypes($imageMimes)
+            ->acceptsFile(fn (File $file) => $file->size <= $imageMaxBytes);
+
+        $this->addMediaCollection('pending_videos')
+            ->acceptsMimeTypes(config('immo.media.video_mimes'))
+            ->acceptsFile(fn (File $file) => $file->size <= $videoMaxBytes);
     }
 
     public function registerMediaConversions(?Media $media = null): void
     {
         $this->addMediaConversion('thumb')
-            ->performOnCollections('cover', 'images')
+            ->performOnCollections('cover', 'images', 'pending_images')
             ->fit(Fit::Crop, 400, 300)
             ->format('webp')
             ->quality(80);
 
         $this->addMediaConversion('card')
-            ->performOnCollections('cover', 'images')
+            ->performOnCollections('cover', 'images', 'pending_images')
             ->fit(Fit::Crop, 800, 600)
             ->format('webp')
             ->quality(82);
 
         $this->addMediaConversion('large')
-            ->performOnCollections('cover', 'images')
+            ->performOnCollections('cover', 'images', 'pending_images')
             ->fit(Fit::Max, 1600, 1600)
             ->format('webp')
             ->quality(85);
 
         // Mini-image (≈ 300 octets) affichée floutée pendant le chargement des cartes
         $this->addMediaConversion('tiny')
-            ->performOnCollections('cover', 'images')
+            ->performOnCollections('cover', 'images', 'pending_images')
             ->fit(Fit::Crop, 24, 18)
             ->format('webp')
             ->quality(40);
 
         // Aperçu de partage (Open Graph : WhatsApp, Facebook…) : 1200×630 en JPEG, format le plus compatible
         $this->addMediaConversion('og')
-            ->performOnCollections('cover', 'images')
+            ->performOnCollections('cover', 'images', 'pending_images')
             ->fit(Fit::Crop, 1200, 630)
             ->format('jpg')
             ->quality(80);
@@ -391,7 +470,7 @@ class Property extends Model implements HasMedia
         // il est extrait de la vidéo pour celles qui n'en ont pas : sans ffmpeg, aucune tâche vouée à l'échec.
         if (self::ffmpegAvailable() && ! $media?->getCustomProperty('poster_from_browser')) {
             $this->addMediaConversion('poster')
-                ->performOnCollections('videos')
+                ->performOnCollections('videos', 'pending_videos')
                 ->extractVideoFrameAtSecond(1)
                 ->fit(Fit::Max, 1280, 1280)
                 ->format('webp')

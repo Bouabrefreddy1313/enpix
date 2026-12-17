@@ -13,7 +13,9 @@
 
     $user = auth()->user();
     $isAdmin = (bool) $user?->isAdmin();
-    $available = in_array($p->status, [PropertyStatus::Publie, PropertyStatus::Reserve], true);
+    // Le vendeur qui regarde SA propre annonce : bandeau « C'est votre annonce » au lieu du contact
+    $isOwner = ! $isAdmin && $p->isOwnedBy($user);
+    $available = $p->status === PropertyStatus::Publie;
     $isFav = in_array($p->id, $this->favoriteIds);
 
     $phone = config('immo.phone');
@@ -361,10 +363,13 @@
 
                     <div class="mt-5 space-y-2.5">
                         @include('livewire.pages.partials.chat-button', ['block' => true])
-                        <x-button variant="outline" block :href="'tel:'.PhoneNumber::e164($phone)" :navigate="false" icon="phone">
-                            Appeler {{ $phone }}
-                        </x-button>
-                        <x-button variant="ghost" block :href="$whatsapp" :navigate="false" target="_blank" rel="noopener" icon="chat-bubble-oval-left">WhatsApp</x-button>
+                        @unless ($isOwner)
+                            {{-- Toujours le numéro de l'agence EnPix (AGENCY_PHONE), jamais celui du vendeur --}}
+                            <x-button variant="outline" block :href="'tel:'.PhoneNumber::e164($phone)" :navigate="false" icon="phone">
+                                Appeler {{ $phone }}
+                            </x-button>
+                            <x-button variant="ghost" block :href="$whatsapp" :navigate="false" target="_blank" rel="noopener" icon="chat-bubble-oval-left">WhatsApp</x-button>
+                        @endunless
                     </div>
 
                     <p class="mt-4 flex items-start gap-2 text-xs leading-relaxed text-muted">
@@ -376,6 +381,13 @@
         </div>
 
         {{-- Biens similaires : chargés quand la section approche de l'écran --}}
+        @if ($isAdmin)
+            {{-- Admin sur le site public : accès direct à l'édition --}}
+            <a href="{{ route('admin.properties.edit', $p) }}"
+                class="press fixed right-4 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-40 inline-flex items-center gap-2 rounded-full bg-navy px-4 py-3 text-sm font-semibold text-white shadow-lg hover:bg-navy/90 lg:bottom-6">
+                @icon('pencil-square', 'outline', 'size-5') Modifier cette annonce
+            </a>
+        @endif
         @livewire(\App\Livewire\Property\SimilarProperties::class, ['property' => $p, 'lazy' => true], key('similar-'.$p->id))
     </div>
 
@@ -386,9 +398,11 @@
                 <p class="truncate text-base leading-tight font-bold text-primary">{{ $p->formatted_price }}</p>
                 <p class="truncate text-xs text-muted">{{ $p->reference }} · {{ $p->commune }}</p>
             </div>
-            <x-button variant="outline" :href="'tel:'.PhoneNumber::e164($phone)" :navigate="false" icon="phone" class="px-3.5" aria-label="Appeler l'agence">
-                <span class="hidden min-[400px]:inline">Appeler</span>
-            </x-button>
+            @unless ($isOwner)
+                <x-button variant="outline" :href="'tel:'.PhoneNumber::e164($phone)" :navigate="false" icon="phone" class="px-3.5" aria-label="Appeler l'agence">
+                    <span class="hidden min-[400px]:inline">Appeler</span>
+                </x-button>
+            @endunless
             @include('livewire.pages.partials.chat-button', ['block' => false])
         </div>
     </div>

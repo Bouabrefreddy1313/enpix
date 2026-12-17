@@ -75,6 +75,50 @@
             @endif
         </section>
 
+        {{-- ======================= Vendeur (admin uniquement) ======================= --}}
+        @php
+            $sellerToShow = $isSellerThread ? $client : $seller;
+            $sellerProfile = $sellerToShow?->sellerProfile;
+        @endphp
+        @if ($sellerToShow && $sellerProfile)
+            <section class="{{ $card }} xl:rounded-none xl:ring-0" aria-label="Vendeur">
+                <p class="{{ $label }}">{{ $isSellerThread ? 'Profil vendeur' : 'Vendeur du bien · visible par vous uniquement' }}</p>
+                <p class="flex flex-wrap items-center gap-2 font-semibold text-navy">
+                    {{ $sellerProfile->displayName() }}
+                    @if ($sellerProfile->is_verified)
+                        <x-badge variant="success" size="sm">@icon('check-badge', 'solid', 'size-3.5') Vérifié</x-badge>
+                    @endif
+                    @if ($sellerProfile->isSuspended())
+                        <x-badge variant="danger" size="sm">Suspendu</x-badge>
+                    @endif
+                </p>
+                <p class="text-xs text-muted">{{ $sellerProfile->type->label() }}{{ $sellerProfile->commune ? ' · '.$sellerProfile->commune : '' }}</p>
+
+                @unless ($isSellerThread)
+                    <dl class="mt-3 space-y-2 text-sm">
+                        @if ($sellerToShow->phone)
+                            <div class="flex items-center gap-2">@icon('phone', 'mini', 'size-4 text-muted')
+                                <dd><a href="tel:{{ PhoneNumber::e164($sellerToShow->phone) }}" class="font-semibold text-primary hover:underline">{{ PhoneNumber::format($sellerToShow->phone) }}</a></dd></div>
+                        @endif
+                        @if ($sellerProfile->whatsapp)
+                            <div class="flex items-center gap-2">@icon('chat-bubble-oval-left', 'mini', 'size-4 text-[#25D366]')
+                                <dd><a href="https://wa.me/{{ preg_replace('/\D/', '', $sellerProfile->whatsapp) }}" target="_blank" rel="noopener" class="font-semibold text-primary hover:underline">{{ PhoneNumber::format($sellerProfile->whatsapp) }}</a></dd></div>
+                        @endif
+                    </dl>
+
+                    <form method="POST" action="{{ route('admin.conversations.contact-seller', $property) }}" class="mt-3">
+                        @csrf
+                        <x-button type="submit" variant="outline" size="sm" block icon="chat-bubble-left-right">Contacter le vendeur à propos de ce bien</x-button>
+                    </form>
+                @else
+                    @if ($sellerProfile->whatsapp)
+                        <p class="mt-2 text-sm"><a href="https://wa.me/{{ preg_replace('/\D/', '', $sellerProfile->whatsapp) }}" target="_blank" rel="noopener" class="font-semibold text-primary hover:underline">WhatsApp : {{ PhoneNumber::format($sellerProfile->whatsapp) }}</a></p>
+                    @endif
+                    <x-button variant="ghost" size="sm" class="mt-2" :href="route('admin.sellers.index', ['q' => $sellerToShow->email])" icon="building-storefront">Fiche vendeur</x-button>
+                @endunless
+            </section>
+        @endif
+
         {{-- ======================= Note interne ======================= --}}
         <section class="{{ $card }} xl:rounded-none xl:ring-0" aria-label="Note interne">
             <div class="mb-2 flex items-center justify-between gap-2">

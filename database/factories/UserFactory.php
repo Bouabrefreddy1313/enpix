@@ -50,6 +50,27 @@ class UserFactory extends Factory
         return '+225'.fake()->unique()->numerify(fake()->randomElement(['01', '05', '07']).'########');
     }
 
+    /** Vendeur (rôle "vendeur" + profil vendeur). Nécessite les rôles (RoleSeeder). */
+    public function seller(array $profile = []): static
+    {
+        return $this->afterCreating(function (\App\Models\User $user) use ($profile) {
+            $user->syncRoles([\App\Models\User::ROLE_SELLER]);
+            \App\Models\SellerProfile::factory()->for($user)->create($profile);
+        });
+    }
+
+    /** Client (rôle "client"). */
+    public function client(): static
+    {
+        return $this->afterCreating(fn (\App\Models\User $user) => $user->syncRoles([\App\Models\User::ROLE_CLIENT]));
+    }
+
+    /** Administrateur. */
+    public function admin(): static
+    {
+        return $this->afterCreating(fn (\App\Models\User $user) => $user->syncRoles([\App\Models\User::ROLE_ADMIN]));
+    }
+
     /**
      * Indicate that the model's email address should be unverified.
      */

@@ -22,7 +22,25 @@ final class UnreadMessages
 
         return (int) Cache::remember(self::key($user), self::TTL_SECONDS, fn () => $user->isAdmin()
             ? (int) Conversation::query()->sum('admin_unread_count')
-            : (int) Conversation::query()->where('user_id', $user->id)->sum('client_unread_count'));
+            : (int) Conversation::query()->forClient($user)->sum('client_unread_count'));
+    }
+
+    /**
+     * Admin : non lus par circuit (onglets « Clients » / « Vendeurs » de la boîte de réception). Une requête groupée.
+     *
+     * @return array{client_admin: int, vendeur_admin: int}
+     */
+    public static function adminByType(): array
+    {
+        $counts = Conversation::query()
+            ->selectRaw('type, sum(admin_unread_count) as total')
+            ->groupBy('type')
+            ->pluck('total', 'type');
+
+        return [
+            'client_admin' => (int) ($counts['client_admin'] ?? 0),
+            'vendeur_admin' => (int) ($counts['vendeur_admin'] ?? 0),
+        ];
     }
 
     /** À appeler quand les compteurs d'une conversation changent. */

@@ -229,4 +229,15 @@ class PropertyForm extends Form
             'is_featured' => $this->is_featured,
         ];
     }
+
+    /**
+     * Données modifiables par un VENDEUR : jamais le statut, le propriétaire ni la mise en avant
+     * (protection contre l'affectation de masse, en plus de la policy).
+     *
+     * @return array<string, mixed>
+     */
+    public function sellerPayload(): array
+    {
+        return collect($this->payload())->except(['is_featured', 'status', 'user_id', 'published_at'])->all();
+    }
 }
