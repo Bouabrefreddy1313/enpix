@@ -39,6 +39,14 @@ precacheAndRoute(self.__WB_MANIFEST);
 cleanupOutdatedCaches();
 
 // La mise à jour n'est appliquée que lorsque l'utilisateur clique sur "Mettre à jour"
+// Mise à jour automatique : la nouvelle version s'active tout de suite (la page est rechargée par pwa.js)
+self.addEventListener('install', () => self.skipWaiting());
+
+// Nouvelle version : les pages gardées en cache (qui référencent les anciens JS/CSS) sont effacées
+self.addEventListener('activate', (event) => {
+    event.waitUntil(caches.delete('immo-pages'));
+});
+
 self.addEventListener('message', (event) => {
     if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
 });
@@ -56,9 +64,10 @@ registerRoute(
         request.method === 'GET' &&
         (request.mode === 'navigate' || request.headers.has('X-Livewire-Navigate')) &&
         !isPrivate(url),
+    // Réseau d'abord, SANS délai maximal : la copie en cache ne sert que hors connexion
+    // (avec un délai de 3 s, un serveur un peu lent faisait afficher une ancienne version des pages)
     new NetworkFirst({
         cacheName: 'immo-pages',
-        networkTimeoutSeconds: 3,
         plugins: [
             new CacheableResponsePlugin({ statuses: [200] }),
             new ExpirationPlugin({ maxEntries: 50, maxAgeSeconds: 7 * 24 * 60 * 60 }),

@@ -257,6 +257,156 @@
 }
 
 /* =========================================================================
+   Barre d'onglets animée (mobile) — partials/tabbar.blade.php + resources/js/tabbar.js
+   Un seul indicateur (encoche + cercle) glisse d'un onglet à l'autre : transform / opacity uniquement.
+   ========================================================================= */
+.tabbar {
+    --tab-circle: 56px;                 /* diamètre du cercle bleu */
+    --tab-ring: 5px;                    /* bordure couleur du fond : le cercle « sort » de la barre */
+    --tab-size: calc(var(--tab-circle) + 2 * var(--tab-ring));
+    --tab-lift: -24px;                  /* haut du cercle au-dessus de la barre */
+    --tab-icon-rise: -16px;             /* montée de l'icône active (centre du cercle) */
+    --tab-spring: cubic-bezier(0.68, -0.55, 0.27, 1.55);
+    --tab-inactive: #94a3b8;
+
+    background: #fff;
+    border-radius: 26px 26px 0 0;
+    box-shadow: 0 -6px 24px rgb(11 31 68 / 0.08);
+}
+
+.tabbar-indicator {
+    width: calc(100% / var(--tab-count));
+    transition: transform 480ms var(--tab-spring), opacity 200ms ease;
+    will-change: transform;
+}
+
+/* Cercle actif : bleu plein, bordure épaisse couleur de fond, ombre bleutée */
+.tabbar-circle {
+    position: absolute;
+    top: var(--tab-lift);
+    left: 50%;
+    width: var(--tab-size);
+    height: var(--tab-size);
+    margin-left: calc(var(--tab-size) / -2);
+    border-radius: 9999px;
+    background: var(--color-primary);
+    border: var(--tab-ring) solid var(--color-page);
+    box-shadow: 0 6px 16px rgb(37 99 235 / 0.35);
+}
+
+/* Encoche : arrondis concaves là où le bord de la barre rejoint le cercle */
+.tabbar-notch {
+    position: absolute;
+    top: 0;
+    left: 50%;
+}
+
+.tabbar-notch::before,
+.tabbar-notch::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    width: 12px;
+    height: 12px;
+}
+
+.tabbar-notch::before {
+    right: calc(var(--tab-size) / 2 - 3px);
+    background: radial-gradient(circle at 0 100%, #fff 11.5px, var(--color-page) 12px);
+}
+
+.tabbar-notch::after {
+    left: calc(var(--tab-size) / 2 - 3px);
+    background: radial-gradient(circle at 100% 100%, #fff 11.5px, var(--color-page) 12px);
+}
+
+/* Icônes : grises dans la barre, blanches et surélevées dans le cercle (léger délai) */
+.tabbar-icon {
+    color: var(--tab-inactive);
+    transition: transform 380ms var(--tab-spring), color 200ms ease;
+}
+
+.tabbar [data-active='true'] .tabbar-icon {
+    color: #fff;
+    transform: translateY(var(--tab-icon-rise));
+    transition-delay: 100ms;
+}
+
+.tabbar [data-active='true'] .tabbar-icon-inner {
+    animation: tabbar-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1) 100ms both;
+}
+
+/* Retour visuel au tap */
+.tabbar-icon-inner svg {
+    transition: transform 150ms ease;
+}
+
+.tabbar-tab:active .tabbar-icon-inner svg {
+    transform: scale(0.9);
+}
+
+/* Libellés : gris, bleu et semi-gras pour l'onglet actif */
+.tabbar-label {
+    color: var(--tab-inactive);
+    font-weight: 500;
+    transition: color 200ms ease;
+}
+
+.tabbar [data-active='true'] .tabbar-label {
+    color: var(--color-primary);
+    font-weight: 600;
+}
+
+/* Vendeur : le « + » (Publier) reste mis en valeur quand il n'est pas actif */
+.tabbar [data-fab] .tabbar-icon-inner {
+    border-radius: 9999px;
+    background: var(--color-primary-light);
+    color: var(--color-primary);
+}
+
+.tabbar [data-active='true'] [data-fab] .tabbar-icon-inner,
+.tabbar [data-active='true'] .tabbar-tab[data-fab] .tabbar-icon-inner {
+    background: transparent;
+    color: #fff;
+}
+
+.tabbar-tab:focus-visible .tabbar-icon-inner {
+    border-radius: 9999px;
+    outline: 2px solid var(--color-primary);
+    outline-offset: 4px;
+}
+
+/* Badge : pulsation quand le nombre change */
+.tabbar-badge-pulse {
+    animation: tabbar-badge 600ms ease-out;
+}
+
+@keyframes tabbar-pop {
+    from { transform: scale(0.8); }
+    60% { transform: scale(1.08); }
+    to { transform: scale(1); }
+}
+
+@keyframes tabbar-badge {
+    0% { transform: scale(1); box-shadow: 0 0 0 0 rgb(220 38 38 / 0.5); }
+    40% { transform: scale(1.25); }
+    100% { transform: scale(1); box-shadow: 0 0 0 8px rgb(220 38 38 / 0); }
+}
+
+/* Mouvement réduit : déplacement simple, sans rebond ni « pop » */
+@media (prefers-reduced-motion: reduce) {
+    .tabbar-indicator,
+    .tabbar-icon {
+        transition-timing-function: ease;
+    }
+
+    .tabbar [data-active='true'] .tabbar-icon-inner,
+    .tabbar-badge-pulse {
+        animation: none;
+    }
+}
+
+/* =========================================================================
    Lecteur vidéo (Plyr, galerie des annonces) aux couleurs d'EnPix
    ========================================================================= */
 :root {

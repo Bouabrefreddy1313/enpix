@@ -90,7 +90,8 @@ export default defineConfig({
             base: '/',
             scope: '/',
             buildBase: '/',
-            registerType: 'prompt',
+            // Mise à jour automatique : nouvelle version activée et page rechargée sans action de l'utilisateur
+            registerType: 'autoUpdate',
             injectRegister: false,
             manifestFilename: 'manifest.webmanifest',
             injectManifest: {

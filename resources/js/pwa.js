@@ -22,8 +22,13 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
             window.toast?.("L'application est prête : les pages consultées restent disponibles hors ligne.", 'success');
         },
         onRegisteredSW(_url, registration) {
-            // Vérifie les mises à jour toutes les heures (application laissée ouverte)
-            if (registration) setInterval(() => registration.update(), 60 * 60 * 1000);
+            if (!registration) return;
+            // Vérifie les mises à jour toutes les heures (application laissée ouverte)…
+            setInterval(() => registration.update(), 60 * 60 * 1000);
+            // … et à chaque retour au premier plan (application installée rouverte depuis l'écran d'accueil)
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') registration.update().catch(() => {});
+            });
         },
     });
 }

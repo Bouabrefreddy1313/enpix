@@ -29,7 +29,7 @@
     // Lien d'onglet : navigation SPA, ou pour un invité sur un onglet protégé, ouverture du modal de connexion
     // (window.EnPixAuth passe à true après une connexion dans le modal : le lien redevient normal).
     $tabLink = fn (array $tab) => ! empty($tab['gate']) && auth()->guest()
-        ? new \Illuminate\Support\HtmlString('x-data x-on:click="if (! window.EnPixAuth) { $event.preventDefault(); $dispatch(\'open-auth-modal\', { action: \''.$tab['gate'].'\' }) }"')
+        ? new \Illuminate\Support\HtmlString('data-gated x-data x-on:click="if (! window.EnPixAuth) { $event.preventDefault(); $dispatch(\'open-auth-modal\', { action: \''.$tab['gate'].'\' }) }"')
         : new \Illuminate\Support\HtmlString('wire:navigate.hover');
 @endphp
 

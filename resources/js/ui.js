@@ -10,6 +10,7 @@
 // à la demande (import dynamique) ; le chat/Echo et l'admin ont leurs propres points d'entrée
 // (realtime.js pour les utilisateurs connectés, admin.js pour l'admin).
 import carousel from './carousel';
+import tabbar from './tabbar';
 import gallery, { goBack } from './gallery';
 import { installPrompt, updatePrompt } from './pwa';
 
@@ -99,6 +100,7 @@ function register(Alpine) {
     registerReveal(Alpine);
     registerToasts(Alpine);
     Alpine.data('carousel', carousel);
+    Alpine.data('tabbar', tabbar);
     Alpine.data('gallery', gallery);
     Alpine.data('installPrompt', installPrompt);
     Alpine.data('updatePrompt', updatePrompt);
