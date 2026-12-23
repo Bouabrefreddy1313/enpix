@@ -1,7 +1,7 @@
 <div class="mx-auto max-w-xl px-4 py-6 lg:py-10">
     <div class="mb-6 space-y-2 text-center">
         <span class="mx-auto flex size-16 items-center justify-center rounded-2xl bg-primary-light text-primary">@icon('home-modern', 'outline', 'size-8')</span>
-        <h1 class="text-2xl font-extrabold text-navy">Je veux publier un bien</h1>
+        <h1 class="text-2xl font-extrabold text-navy">Publier mon logement à louer</h1>
         <p class="text-sm text-muted">Complétez votre profil vendeur. Vos annonces seront vérifiées par l'équipe {{ config('app.name') }} avant d'être mises en ligne.</p>
     </div>
 

@@ -50,13 +50,70 @@
         <h2 id="infos-title" class="mb-4 font-bold text-navy">Mes informations</h2>
         <form wire:submit="save" class="space-y-4">
             <x-input label="Nom complet" wire:model="name" autocomplete="name" icon="user" />
-            <x-input label="Téléphone" type="tel" wire:model="phone" autocomplete="tel" inputmode="tel" icon="phone" />
-            <x-input label="E-mail" type="email" wire:model="email" autocomplete="email" icon="envelope" />
+            @unless (config('otp.enabled'))
+                <x-input label="Téléphone" type="tel" wire:model="phone" autocomplete="tel" inputmode="tel" icon="phone" />
+            @endunless
+            <x-input :label="$user->has_password ? 'E-mail' : 'E-mail (facultatif)'" type="email" wire:model="email" autocomplete="email" icon="envelope" />
             <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <a href="{{ route('settings.password') }}" class="text-sm font-semibold text-primary hover:underline">Changer mon mot de passe</a>
+                @if ($user->has_password)
+                    <a href="{{ route('settings.password') }}" class="text-sm font-semibold text-primary hover:underline">Changer mon mot de passe</a>
+                @else
+                    <span></span>
+                @endif
                 <x-button type="submit" loading="save" icon="check">Enregistrer</x-button>
             </div>
         </form>
+
+        {{-- Numéro : modification vérifiée par un code envoyé au nouveau numéro (connexion par code activée) --}}
+        @if (config('otp.enabled'))
+        <div class="mt-5 border-t border-line pt-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <p class="text-sm font-medium text-navy">Téléphone</p>
+                    <p class="flex items-center gap-1.5 text-sm text-muted">
+                        {{ $user->phone ? \App\Support\PhoneNumber::format($user->phone) : 'Aucun numéro' }}
+                        @if ($user->phone && $user->phone_verified_at)
+                            <span class="inline-flex items-center gap-0.5 text-xs font-semibold text-success">@icon('check-badge', 'mini', 'size-4') vérifié</span>
+                        @endif
+                    </p>
+                </div>
+                @if ($phoneStep === '')
+                    <x-button variant="outline" size="sm" wire:click="startPhoneChange" icon="pencil-square">{{ $user->phone ? 'Changer de numéro' : 'Ajouter un numéro' }}</x-button>
+                @endif
+            </div>
+
+            @if ($phoneStep === 'new')
+                <form wire:submit="requestPhoneCode" class="mt-3 space-y-3">
+                    <x-input label="Nouveau numéro" type="tel" wire:model="newPhone" inputmode="tel" autocomplete="tel-national" placeholder="07 00 00 00 00" icon="phone" />
+                    <div class="flex justify-end gap-2">
+                        <x-button variant="ghost" wire:click="cancelPhoneChange">Annuler</x-button>
+                        <x-button type="submit" loading="requestPhoneCode">Recevoir le code</x-button>
+                    </div>
+                </form>
+            @elseif ($phoneStep === 'code')
+                <form wire:submit="confirmPhone" class="mt-3 space-y-3">
+                    <p class="text-sm text-muted">Code envoyé au {{ \App\Support\PhoneNumber::format($newPhone) }}.</p>
+                    <x-input label="Code à 6 chiffres" wire:model="phoneCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" />
+                    <div class="flex justify-end gap-2">
+                        <x-button variant="ghost" wire:click="cancelPhoneChange">Annuler</x-button>
+                        <x-button type="submit" loading="confirmPhone" icon="check">Valider</x-button>
+                    </div>
+                </form>
+            @endif
+        </div>
+
+        @endif
+
+        {{-- Mot de passe facultatif (compte créé avec le numéro) --}}
+        @unless ($user->has_password)
+            <form wire:submit="setPassword" class="mt-5 space-y-3 border-t border-line pt-4">
+                <p class="text-sm font-medium text-navy">Définir un mot de passe <span class="font-normal text-muted">(facultatif)</span></p>
+                <p class="text-xs text-muted">Vous vous connectez avec un code reçu par SMS. Un mot de passe vous permet aussi de vous connecter sans code.</p>
+                <x-input label="Mot de passe" type="password" wire:model="newPassword" autocomplete="new-password" />
+                <x-input label="Confirmer le mot de passe" type="password" wire:model="newPassword_confirmation" autocomplete="new-password" />
+                <div class="flex justify-end"><x-button type="submit" loading="setPassword" icon="key">Enregistrer le mot de passe</x-button></div>
+            </form>
+        @endunless
     </section>
 
     {{-- ======================= Vendeur ======================= --}}
@@ -89,7 +146,7 @@
         <a href="{{ route('seller.become') }}" wire:navigate class="press {{ $card }} flex items-center gap-4 hover:shadow-lg">
             <span class="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary text-white">@icon('home-modern', 'outline', 'size-6')</span>
             <span class="min-w-0 flex-1">
-                <span class="block font-bold text-navy">Je veux publier un bien</span>
+                <span class="block font-bold text-navy">Publier mon logement à louer</span>
                 <span class="block text-sm text-muted">Propriétaire ou agence : déposez vos annonces, nous les vérifions avant publication.</span>
             </span>
             @icon('chevron-right', 'outline', 'size-5 text-muted')
@@ -112,6 +169,20 @@
     @endif
 
     {{-- ======================= Notifications ======================= --}}
+    {{-- ======================= Vus récemment ======================= --}}
+    @if ($this->recentlyViewed->isNotEmpty())
+        <section aria-labelledby="recent-profile-title">
+            <h2 id="recent-profile-title" class="mb-3 font-bold text-navy">Vus récemment</h2>
+            <div class="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
+                @foreach ($this->recentlyViewed as $item)
+                    <div class="w-64 shrink-0 snap-start" wire:key="rv-{{ $item->id }}">
+                        <x-property-card :property="$item" :gallery="false" :favorited="in_array($item->id, $this->favoriteIds ?? [])" class="h-full" />
+                    </div>
+                @endforeach
+            </div>
+        </section>
+    @endif
+
     <section class="{{ $card }} space-y-5" aria-labelledby="notif-title">
         <h2 id="notif-title" class="font-bold text-navy">Notifications</h2>
 
@@ -171,7 +242,7 @@
         <div class="space-y-1">
             @foreach (array_filter([
                 ['notifyMessages', 'chat-bubble-left-right', 'Nouveaux messages', 'Quand l\'équipe '.config('app.name').' vous répond.'],
-                $user->isClient() ? ['notifyFollowed', 'user-plus', 'Annonceurs suivis', 'Quand un annonceur que vous suivez publie un bien.'] : null,
+                $user->isClient() ? ['notifyFollowed', 'user-plus', 'Annonceurs suivis', 'Quand un annonceur que vous suivez publie un logement.'] : null,
                 $user->isClient() ? ['notifyZones', 'map-pin', 'Nouveaux biens dans mes zones', 'Dans les communes choisies ci-dessous, ou proches de vos favoris.'] : null,
             ]) as [$model, $icon, $title, $text])
                 <label class="flex cursor-pointer items-center gap-3 rounded-xl px-1 py-2.5">
@@ -195,14 +266,6 @@
                         <label class="cursor-pointer">
                             <input type="checkbox" wire:model.live="alertCommunes" value="{{ $commune }}" class="peer sr-only">
                             <span class="inline-flex rounded-full border border-line px-3 py-1.5 text-sm text-navy transition peer-checked:border-primary peer-checked:bg-primary peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-primary/30">{{ $commune }}</span>
-                        </label>
-                    @endforeach
-                </div>
-                <div class="inline-flex gap-1 rounded-xl bg-page p-1" role="radiogroup" aria-label="Type de transaction">
-                    @foreach (['' => 'Location et vente', 'location' => 'Location', 'vente' => 'Vente'] as $value => $label)
-                        <label class="cursor-pointer">
-                            <input type="radio" wire:model.live="alertTransaction" value="{{ $value }}" class="peer sr-only">
-                            <span class="block rounded-lg px-3 py-1.5 text-sm font-semibold text-muted transition peer-checked:bg-white peer-checked:text-primary peer-checked:shadow-sm">{{ $label }}</span>
                         </label>
                     @endforeach
                 </div>
@@ -249,7 +312,11 @@
             <p class="text-sm leading-relaxed text-muted">
                 Vos conversations, messages, pièces jointes et favoris seront <strong class="text-navy">définitivement supprimés</strong>. Cette action est irréversible.
             </p>
-            <x-input label="Confirmez avec votre mot de passe" type="password" wire:model="deletePassword" autocomplete="current-password" />
+            @if ($user->has_password)
+                <x-input label="Confirmez avec votre mot de passe" type="password" wire:model="deletePassword" autocomplete="current-password" />
+            @else
+                <x-input label="Tapez SUPPRIMER pour confirmer" wire:model="deletePassword" autocomplete="off" />
+            @endif
         </form>
         <x-slot:footer>
             <x-button variant="outline" x-on:click="$dispatch('close-modal', 'delete-account')">Annuler</x-button>

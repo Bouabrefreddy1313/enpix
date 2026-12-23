@@ -7,24 +7,21 @@ use Illuminate\Support\Collection;
 use App\Support\HomeCache;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
-use Livewire\Attributes\Title;
 use Livewire\Component;
 
 #[Layout('layouts::app-mobile')]
-#[Title('Annonces immobilières à Abidjan')]
 class Home extends Component
 {
     use HandlesFavorites;
 
-    /** Catégories affichées en puces (type => [libellé pluriel, icône]). */
+    /** Catégories affichées en puces (type => icône) : liens vers /location/{type}. */
     public const CATEGORIES = [
-        'appartement' => ['Appartements', 'building-office'],
-        'maison' => ['Maisons', 'home'],
-        'villa' => ['Villas', 'home-modern'],
-        'studio' => ['Studios', 'key'],
-        'terrain' => ['Terrains', 'map'],
-        'bureau' => ['Bureaux', 'briefcase'],
-        'magasin' => ['Magasins', 'building-storefront'],
+        'studio' => 'key',
+        'chambre_salon' => 'home',
+        'appartement' => 'building-office',
+        'maison_basse' => 'home-modern',
+        'villa' => 'sparkles',
+        'duplex' => 'building-office-2',
     ];
 
     /** Annonces récentes (en cache 10 min). "À la une" et "Par commune" sont des composants différés. */
@@ -47,8 +44,15 @@ class Home extends Component
         return array_sum($this->categoryCounts);
     }
 
-    public function render()
+    /** Communes avec leur nombre d'annonces (rendu serveur : liens SEO vers /location/{commune}). */
+    #[Computed]
+    public function communes(): Collection
     {
-        return view('livewire.pages.home');
+        return HomeCache::communes();
+    }
+
+    public function render(\App\Services\Seo\SeoService $seo)
+    {
+        return view('livewire.pages.home')->layoutData(['seoData' => $seo->home()]);
     }
 }

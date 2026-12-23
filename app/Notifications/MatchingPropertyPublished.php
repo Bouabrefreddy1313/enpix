@@ -12,7 +12,7 @@ use NotificationChannels\WebPush\WebPushMessage;
  * Nouvelle annonce publiée qui intéresse un client (voir App\Jobs\NotifyMatchingFavorites) :
  *  - followed  : un annonceur qu'il suit a publié (son identité n'est JAMAIS révélée) ;
  *  - zone      : dans une commune qu'il surveille ;
- *  - favorites : semblable à ses favoris (même commune, type et transaction).
+ *  - favorites : semblable à ses favoris (même commune et même type).
  * Cloche + push (même application fermée) ; pas d'e-mail.
  */
 class MatchingPropertyPublished extends AppNotification
@@ -31,8 +31,8 @@ class MatchingPropertyPublished extends AppNotification
     {
         return match ($this->reason) {
             'followed' => 'Nouvelle annonce d\'un annonceur que vous suivez',
-            'zone' => 'Nouveau bien à '.$this->property->commune,
-            default => 'Nouveau bien pour vous à '.$this->property->commune,
+            'zone' => 'Nouveau logement à louer à '.$this->property->commune,
+            default => 'Nouveau logement pour vous à '.$this->property->commune,
         };
     }
 

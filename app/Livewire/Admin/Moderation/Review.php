@@ -114,7 +114,11 @@ class Review extends Component
             $field === 'price' => number_format((int) $value, 0, ',', ' ').' FCFA',
             $field === 'features' => collect((array) $value)->map(fn ($f) => \App\Enums\PropertyFeature::tryFrom($f)?->label() ?? $f)->join(', '),
             $field === 'type' => \App\Enums\PropertyType::tryFrom((string) $value)?->label() ?? (string) $value,
-            $field === 'transaction' => \App\Enums\TransactionType::tryFrom((string) $value)?->label() ?? (string) $value,
+            in_array($field, ['nightly_price', 'agency_fee'], true) => number_format((int) $value, 0, ',', ' ').' FCFA',
+            $field === 'security' => collect((array) $value)->map(fn ($f) => \App\Enums\SecurityFeature::tryFrom($f)?->label() ?? $f)->join(', '),
+            $field === 'kitchen' => \App\Enums\Kitchen::tryFrom((string) $value)?->label() ?? (string) $value,
+            $field === 'electricity_meter' => \App\Enums\ElectricityMeter::tryFrom((string) $value)?->label() ?? (string) $value,
+            $field === 'water_meter' => \App\Enums\WaterMeter::tryFrom((string) $value)?->label() ?? (string) $value,
             default => (string) $value,
         };
     }

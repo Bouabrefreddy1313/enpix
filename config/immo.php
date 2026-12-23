@@ -22,7 +22,7 @@ return [
     // Numéro de l'agence EnPix affiché sur les annonces (« Appeler ») — jamais celui du vendeur
     'phone' => env('AGENCY_PHONE', env('IMMO_PHONE', '+225 07 00 00 00 00')),
     'whatsapp' => env('IMMO_WHATSAPP', '2250700000000'),
-    'whatsapp_message' => 'Bonjour, je cherche un bien immobilier à Abidjan.',
+    'whatsapp_message' => 'Bonjour, je cherche un logement à louer à Abidjan.',
 
     'default_city' => 'Abidjan',
 
@@ -31,7 +31,7 @@ return [
     | Notifications push (Web Push)
     |--------------------------------------------------------------------------
     | notify_favorites : prévenir les clients quand une annonce semblable à leurs
-    | favoris (même commune, type et transaction) est publiée.
+    | favoris (même commune et même type) est publiée.
     */
     /*
     |--------------------------------------------------------------------------
@@ -56,6 +56,7 @@ return [
     | La colonne properties.commune reste une chaîne libre : cette liste sert de
     | référence pour les <select> et la validation (Rule::in).
     */
+    // Noms affichés ; les slugs d'URL et le voisinage sont dans config/location.php
     'communes' => [
         'Abobo',
         'Adjamé',
@@ -68,7 +69,6 @@ return [
         'Marcory',
         'Plateau',
         'Port-Bouët',
-        'Riviera',
         'Songon',
         'Treichville',
         'Yopougon',

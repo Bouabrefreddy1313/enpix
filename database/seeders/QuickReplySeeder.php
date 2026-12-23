@@ -7,13 +7,14 @@ use Illuminate\Database\Seeder;
 
 class QuickReplySeeder extends Seeder
 {
+    /** Réponses rapides de l'agence (modifiables dans la messagerie admin). Aucune condition chiffrée imposée. */
     public const DEFAULTS = [
-        'Bonjour, oui le bien est toujours disponible. Quand souhaitez-vous visiter ?',
-        'Les visites ont lieu du lundi au samedi, de 9 h à 17 h. Quel créneau vous convient ?',
-        'Pour la location, prévoyez 2 mois de caution, 2 mois d\'avance et 1 mois de frais d\'agence.',
-        'Le prix est légèrement négociable selon la durée du bail. Quelle est votre proposition ?',
+        'Bonjour, oui le logement est toujours disponible. Quand souhaitez-vous le visiter ?',
+        'Nous pouvons organiser la visite cette semaine. Quel jour et quelle heure vous conviennent ?',
+        'Le coût d\'entrée (caution, avance et frais d\'agence) est détaillé sur l\'annonce, dans « Pour entrer ». Souhaitez-vous que je vous le confirme ?',
+        'Je transmets votre proposition de loyer au propriétaire et je reviens vers vous rapidement.',
         'Je vous envoie la localisation exacte sur WhatsApp. Pouvez-vous me confirmer votre numéro ?',
-        'Désolé, ce bien vient d\'être réservé. Je peux vous proposer des biens similaires dans le même quartier.',
+        'Désolé, ce logement vient d\'être loué. Je peux vous proposer des logements similaires dans le même quartier.',
     ];
 
     public function run(): void

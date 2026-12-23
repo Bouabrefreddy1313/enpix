@@ -20,7 +20,7 @@ new #[Layout('layouts::auth')] #[Title('Créer un compte')] class extends Compon
 
         AuthIntent::remember(request()->query('action'), request()->query('property'));
 
-        // Lien direct « Publier un bien » (?type=vendeur) ; un invité qui voulait discuter reste client
+        // Lien direct « Publier mon logement à louer » (?type=vendeur) ; un invité qui voulait discuter reste client
         if (request()->query('type') === User::ROLE_SELLER && ! session()->has(AuthIntent::SESSION_KEY)) {
             $this->choose(User::ROLE_SELLER);
         } elseif (session()->has(AuthIntent::SESSION_KEY)) {
@@ -28,7 +28,7 @@ new #[Layout('layouts::auth')] #[Title('Créer un compte')] class extends Compon
         }
     }
 
-    /** Étape 1 : « Je cherche un logement » (client) ou « Je propose un bien » (vendeur). */
+    /** Étape 1 : « Je cherche un logement » (client) ou « Je mets un logement en location » (vendeur). */
     public function choose(string $type): void
     {
         $this->form->account_type = $type === User::ROLE_SELLER ? User::ROLE_SELLER : User::ROLE_CLIENT;
@@ -65,7 +65,23 @@ new #[Layout('layouts::auth')] #[Title('Créer un compte')] class extends Compon
     }
 }; ?>
 
-<div class="space-y-7">
+<div class="space-y-7" x-data="{ method: @js(! config('otp.enabled') || request()->query('type') === 'vendeur' || $chosen && $form->account_type === 'vendeur' ? 'password' : 'otp') }">
+    @if (config('otp.enabled'))
+    <x-auth.method-tabs second="Avec e-mail" />
+
+    {{-- Inscription rapide par code (compte client) --}}
+    <div x-show="method === 'otp'" class="space-y-6">
+        <div class="space-y-1 text-center">
+            <h2 class="text-2xl font-extrabold text-navy">Créer un compte</h2>
+            <p class="text-[15px] text-muted">Avec votre numéro : un code, votre nom, c'est fait.</p>
+        </div>
+        <livewire:auth.otp-login />
+        <p class="text-center text-sm text-muted">Vous voulez mettre un logement en location ?
+            <button type="button" x-on:click="method = 'password'; $wire.choose('vendeur')" class="font-bold text-primary hover:underline">Inscription vendeur</button></p>
+    </div>
+    @endif
+
+    <div x-show="method === 'password'" x-cloak class="space-y-7">
     @if (! $chosen)
         {{-- ======================= Étape 1 : type de compte ======================= --}}
         <div wire:key="register-choice" class="space-y-7">
@@ -73,8 +89,8 @@ new #[Layout('layouts::auth')] #[Title('Créer un compte')] class extends Compon
 
             <div class="auth-stagger grid gap-3" role="list">
                 @foreach ([
-                    ['type' => 'client', 'icon' => 'magnifying-glass', 'title' => 'Je cherche un logement', 'text' => 'Louer ou acheter : enregistrez vos favoris et discutez avec nous.'],
-                    ['type' => 'vendeur', 'icon' => 'home-modern', 'title' => 'Je propose un bien', 'text' => 'Vendre ou louer : déposez vos annonces, nous les vérifions avant publication.'],
+                    ['type' => 'client', 'icon' => 'magnifying-glass', 'title' => 'Je cherche un logement', 'text' => 'Trouver mon logement : enregistrez vos favoris, recevez des alertes et discutez avec nous.'],
+                    ['type' => 'vendeur', 'icon' => 'home-modern', 'title' => 'Je mets un logement en location', 'text' => 'Publier mon logement à louer : nous vérifions chaque annonce avant publication.'],
                 ] as $choice)
                     <button type="button" wire:click="choose('{{ $choice['type'] }}')" role="listitem"
                         class="press group relative flex w-full items-center gap-4 overflow-hidden rounded-2xl border-2 border-line bg-white p-4 text-left transition duration-300 hover:-translate-y-0.5 hover:border-primary hover:shadow-lg hover:shadow-primary/10 focus-visible:border-primary focus-visible:ring-4 focus-visible:ring-primary/15 focus-visible:outline-none sm:p-5">
@@ -101,7 +117,7 @@ new #[Layout('layouts::auth')] #[Title('Créer un compte')] class extends Compon
                     @icon('arrow-left', 'mini', 'size-4') Changer de type de compte
                 </button>
                 <x-auth.heading
-                    :title="$form->account_type === 'vendeur' ? 'Je propose un bien' : 'Créer un compte'"
+                    :title="$form->account_type === 'vendeur' ? 'Publier mon logement à louer' : 'Créer un compte'"
                     :subtitle="$form->account_type === 'vendeur' ? 'Vos annonces sont vérifiées par notre équipe avant publication.' : 'Gratuit, en moins d\'une minute'" />
             </div>
 
@@ -114,6 +130,7 @@ new #[Layout('layouts::auth')] #[Title('Créer un compte')] class extends Compon
             ])
         </div>
     @endif
+    </div>
 
     <x-auth.divider />
 

@@ -27,7 +27,7 @@
                     description="Une question, une visite à organiser, une correction ? Écrivez à l'équipe {{ config('app.name') }}." />
             @else
                 <x-empty-state icon="chat-bubble-left-right" title="Aucune discussion"
-                    description="Parcourez les annonces et touchez « Discuter » pour poser vos questions sur un bien.">
+                    description="Parcourez les annonces et touchez « Discuter » pour poser vos questions sur un logement.">
                     <x-button :href="route('properties.index')" icon="magnifying-glass">Parcourir les annonces</x-button>
                 </x-empty-state>
             @endif

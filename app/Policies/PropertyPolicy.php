@@ -81,6 +81,15 @@ class PropertyPolicy
         return $user->isAdmin();
     }
 
+    /**
+     * Avantages EnPix (frais d'agence réduits, visite à prix réduit) : réservés à l'ADMIN.
+     * Un vendeur ne peut jamais les activer, ni sur sa propre annonce.
+     */
+    public function manageOffers(User $user): bool
+    {
+        return $user->isAdmin();
+    }
+
     /** Supprimer : admin ; le vendeur seulement ses brouillons. */
     public function delete(User $user, Property $property): bool
     {

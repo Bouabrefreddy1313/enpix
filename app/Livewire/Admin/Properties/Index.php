@@ -43,9 +43,6 @@ class Index extends Component
     public string $type = '';
 
     #[Url(except: '')]
-    public string $transaction = '';
-
-    #[Url(except: '')]
     public string $commune = '';
 
     #[Url(except: 'date')]
@@ -58,7 +55,7 @@ class Index extends Component
 
     public function updating(string $name): void
     {
-        if (in_array($name, ['search', 'status', 'type', 'transaction', 'commune'], true)) {
+        if (in_array($name, ['search', 'status', 'type', 'commune'], true)) {
             $this->resetPage();
         }
     }
@@ -76,14 +73,14 @@ class Index extends Component
 
     public function resetFilters(): void
     {
-        $this->reset('search', 'status', 'type', 'transaction', 'commune');
+        $this->reset('search', 'status', 'type', 'commune');
         $this->resetPage();
     }
 
     #[Computed]
     public function hasFilters(): bool
     {
-        return $this->search !== '' || $this->status !== '' || $this->type !== '' || $this->transaction !== '' || $this->commune !== '';
+        return $this->search !== '' || $this->status !== '' || $this->type !== '' || $this->commune !== '';
     }
 
     #[Computed]
@@ -102,7 +99,6 @@ class Index extends Component
             ->filter([
                 'q' => $this->search,
                 'type' => $this->type,
-                'transaction' => $this->transaction,
                 'commune' => $this->commune,
             ])
             ->orderBy($column, $direction)

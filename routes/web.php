@@ -15,6 +15,14 @@ use App\Livewire\Pages\Home;
 use App\Livewire\Pages\Profile;
 use App\Livewire\Pages\PropertyShow;
 use App\Livewire\Pages\Search;
+use App\Http\Controllers\LegacyListingController;
+use App\Http\Controllers\RobotsController;
+use App\Http\Controllers\SitemapController;
+use App\Http\Middleware\EnsureListingAvailable;
+use App\Livewire\Guides\Index as GuideIndex;
+use App\Livewire\Guides\Show as GuideShow;
+use App\Livewire\Pages\AboutPage;
+use App\Livewire\Pages\ContactPage;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\SellerContactController;
 use App\Livewire\Admin\Moderation\Index as ModerationIndex;
@@ -35,9 +43,47 @@ use Livewire\Volt\Volt;
 */
 Route::middleware('track')->group(function () {
     Route::get('/', Home::class)->name('home');
-    Route::get('/annonces', Search::class)->name('properties.index');
-    Route::get('/annonces/{property}', PropertyShow::class)->name('properties.show'); // {property} = slug
+
+    // Location : /location, /location/cocody, /location/appartement, /location/cocody/appartement-3-pieces,
+    // /location/cocody/riviera-palmeraie (voir App\Services\Seo\LandingPage)
+    Route::get('/location', Search::class)->name('properties.index');
+    Route::get('/location/{first}/{second?}', Search::class)
+        ->where(['first' => '[a-z0-9-]+', 'second' => '[a-z0-9-]+'])
+        ->name('location.landing');
+
+    // Annonce : /annonce/appartement-3-pieces-cocody-angre-imm-0042 (louée, retirée : 301 / 410, jamais 404)
+    Route::get('/annonce/{property}', PropertyShow::class)
+        ->where('property', '[a-z0-9-]+')
+        ->withTrashed()
+        ->middleware(EnsureListingAvailable::class)
+        ->missing(fn () => redirect()->to(url('/location'), 301)) // adresse inconnue : jamais de 404
+        ->name('properties.show');
+
+    // Guides (conseils, quartiers, démarches)
+    Route::get('/guides', GuideIndex::class)->name('guides.index');
+    Route::get('/guide/{guide:slug}', GuideShow::class)->name('guides.show');
+
+    // Pages de confiance et de contact (SEO local)
+    Route::get('/contact', ContactPage::class)->name('contact');
+    Route::get('/a-propos', AboutPage::class)->name('about');
+    Route::get('/decouvrir', \App\Livewire\Pages\Discover::class)->name('discover');
+    Route::get('/nos-avantages', \App\Livewire\Pages\AdvantagesPage::class)->name('advantages');
 });
+
+// Partage : lien court (WhatsApp) et image 1080 × 1080
+Route::get('/l/{reference}', [\App\Http\Controllers\ShareController::class, 'short'])->where('reference', '[A-Za-z0-9-]+')->name('short');
+Route::get('/partage/{reference}.jpg', [\App\Http\Controllers\ShareController::class, 'image'])->where('reference', '[a-z0-9-]+')
+    ->middleware('throttle:60,1')->name('properties.share-image');
+
+// Anciennes adresses (301) : /annonces?type=…&commune=… et /annonces/{ancien-slug}
+Route::get('/annonces', [LegacyListingController::class, 'index']);
+Route::get('/annonces/{slug}', [LegacyListingController::class, 'show'])->where('slug', '[A-Za-z0-9-]+');
+
+// Moteurs de recherche : sitemaps, robots.txt, clé IndexNow
+Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap');
+Route::get('/sitemaps/{name}.xml', [SitemapController::class, 'show'])->whereIn('name', ['annonces', 'pages-location', 'guides', 'pages'])->name('sitemap.show');
+Route::get('/robots.txt', RobotsController::class)->name('robots');
+Route::get('/{key}.txt', [SitemapController::class, 'indexNowKey'])->where('key', '[a-zA-Z0-9-]{8,128}')->name('indexnow.key');
 
 // Vidéos des annonces avec prise en charge de Range (hors production, voir MediaUrl::video)
 Route::get('/videos/{media}', App\Http\Controllers\PropertyVideoController::class)
@@ -53,6 +99,7 @@ Route::view('dashboard', 'dashboard')
 Route::middleware(['auth'])->group(function () {
     Route::get('profil', Profile::class)->name('profile');
     Route::get('favoris', Favorites::class)->middleware(['track', 'account:client,vendeur'])->name('favorites.index');
+    Route::get('favoris/comparer', \App\Livewire\Pages\Compare::class)->middleware('account:client,vendeur')->name('favorites.compare');
 
     // Client → vendeur : « Je veux publier un bien » (profil vendeur à compléter)
     Route::get('devenir-vendeur', BecomeSeller::class)->middleware('account:client')->name('seller.become');
@@ -107,6 +154,18 @@ Route::middleware(['auth', 'role:admin'])
         Route::get('validation/{property}', ModerationReview::class)->name('moderation.show');
 
         Route::get('vendeurs', AdminSellers::class)->name('sellers.index');
+
+        // Paramètres du site et outils SEO
+        Route::get('parametres', \App\Livewire\Admin\Settings::class)->name('settings');
+        Route::get('seo/pages', \App\Livewire\Admin\Seo\Pages::class)->name('seo.pages');
+        Route::get('seo/pages/modifier', \App\Livewire\Admin\Seo\PageEditor::class)->name('seo.pages.edit'); // ?path=/location/…
+        Route::get('seo/redirections', \App\Livewire\Admin\Seo\Redirects::class)->name('seo.redirects');
+        Route::get('seo/quartiers', \App\Livewire\Admin\Seo\Neighborhoods::class)->name('seo.neighborhoods');
+
+        // Guides (articles)
+        Route::get('guides', \App\Livewire\Admin\Guides\Index::class)->name('guides.index');
+        Route::get('guides/creer', \App\Livewire\Admin\Guides\Editor::class)->name('guides.create');
+        Route::get('guides/{guide}/modifier', \App\Livewire\Admin\Guides\Editor::class)->whereNumber('guide')->name('guides.edit');
     });
 
 /*

@@ -22,6 +22,7 @@
         'realtime' => \App\Support\Chat::realtime(),
         'typingTimeout' => config('chat.typing_timeout_ms'),
         'agencyOnline' => $agencyOnline,
+        'draft' => $draft,
     ]))"
     x-on:chat-sent.window="scrollToBottom()"
     x-on:chat-received.window="typingName = null; nearBottom() && scrollToBottom()"
@@ -107,12 +108,20 @@
             'stickyTop' => 'top-[calc(4.5rem+env(safe-area-inset-top))] lg:top-36',
         ])
 
+        {{-- Accueil automatique du premier échange (logement EnPix) : rappel des tarifs de visite --}}
+        @if ($this->isFirstMessage && ! auth()->user()->isAdmin() && $property?->offre_visite_reduite)
+            <div class="mx-auto mt-4 max-w-md rounded-2xl bg-primary-light px-4 py-3 text-sm text-navy ring-1 ring-primary/20" role="note">
+                <p class="font-semibold">Bonjour 👋 Bienvenue chez EnPix.</p>
+                <p class="mt-1 text-muted">Visite de ce logement : {{ \App\Support\Offre::fcfa(\App\Support\Offre::visitePremiere()) }} pour la première maison, puis {{ \App\Support\Offre::fcfa(\App\Support\Offre::visiteSuivante()) }} par maison suivante. Dites-nous quand vous êtes disponible.</p>
+            </div>
+        @endif
+
         {{-- Messages rapides (premier message) --}}
         @if ($canReply && $this->isFirstMessage && ! auth()->user()->isSeller())
             <div x-show="pending.length === 0" class="mt-6 text-center">
                 <p class="mb-2 text-xs font-semibold tracking-wide text-muted uppercase">Questions fréquentes</p>
                 <div class="flex flex-wrap justify-center gap-2">
-                    @foreach (Show::QUICK_REPLIES as $reply)
+                    @foreach (config('location.quick_replies') as $reply)
                         <button type="button" x-on:click="submit(@js($reply))"
                             class="press rounded-full border border-primary/30 bg-white px-3.5 py-2 text-sm font-semibold text-primary shadow-sm hover:bg-primary-light">
                             {{ $reply }}

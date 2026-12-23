@@ -89,12 +89,12 @@
     "isDynamicEntry": true
   },
   "resources/css/app.css": {
-    "file": "assets/app-B_eHHLqN.css",
+    "file": "assets/app-vMp4em8P.css",
     "src": "resources/css/app.css",
     "isEntry": true
   },
   "resources/css/flux.css": {
-    "file": "assets/flux-Bqj9THN8.css",
+    "file": "assets/flux-B6xp8uvU.css",
     "src": "resources/css/flux.css",
     "isEntry": true
   },
@@ -112,7 +112,7 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-CQV9yjD4.js",
+    "file": "assets/app-DyJg-TtG.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
@@ -129,7 +129,7 @@
     ]
   },
   "resources/js/realtime.js": {
-    "file": "assets/realtime-aij0KdD8.js",
+    "file": "assets/realtime-DDnp8or4.js",
     "name": "realtime",
     "src": "resources/js/realtime.js",
     "isEntry": true,

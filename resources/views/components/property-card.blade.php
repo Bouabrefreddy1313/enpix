@@ -20,16 +20,25 @@
         ? $property->media->whereIn('collection_name', ['cover', 'images'])->take(5)
         : $property->media()->whereIn('collection_name', ['cover', 'images'])->orderBy('order_column')->limit(5)->get();
 
-    $slides = $media->take($gallery ? 5 : 1)->map(fn ($m) => [
+    $kind = trim($property->type->label().' '.($property->roomsLabel() ?? ''));
+    // Texte alternatif : photo personnalisée, sinon « Appartement 3 pièces à louer à Cocody, Angré »
+    $alt = fn ($m, $i) => $m->getCustomProperty('alt') ?: $kind.' à louer à '.$property->location.($i ? ' – photo '.($i + 1) : '');
+
+    $slides = $media->take($gallery ? 5 : 1)->values()->map(fn ($m, $i) => [
+        'alt' => $alt($m, $i),
         'src' => \App\Support\MediaUrl::available($m, ['card']),
         'srcset' => \App\Support\ResponsiveImage::srcset($m),
         'tiny' => $m->hasGeneratedConversion('tiny') ? \App\Support\MediaUrl::conversion($m, 'tiny') : null,
     ])->values();
 
-    $url = \Illuminate\Support\Facades\Route::has('properties.show') ? route('properties.show', $property) : '#';
+    $url = $property->url();
     $isNew = $property->published_at?->gt(now()->subDays(7));
     $hasVideo = (bool) ($property->has_video ?? false);
     $hasRooms = $property->type->hasRooms();
+    $rented = $property->status === \App\Enums\PropertyStatus::Loue;
+    // Logement géré par EnPix avec avantages (jamais sur une annonce vendeur : options réservées à l'admin)
+    $enpix = $property->hasEnpixOffer() && ! $rented;
+    $savings = $enpix && $property->offre_frais_reduits ? (int) $property->offre_economie : 0;
 @endphp
 
 <article
@@ -52,7 +61,8 @@
         },
     }"
     x-on:favorite-toggled.window="$event.detail.id === {{ $property->id }} && (fav = $event.detail.added)"
-    {{ $attributes->merge(['class' => 'group relative flex flex-col overflow-hidden rounded-2xl bg-card shadow-sm ring-1 ring-line/60 transition duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-navy/10']) }}
+    {{ $attributes->merge(['class' => 'group relative flex flex-col overflow-hidden rounded-2xl bg-card transition duration-300 hover:-translate-y-1 hover:shadow-lg '
+        .($enpix ? 'shadow-md shadow-primary/15 ring-2 ring-primary/40 hover:shadow-primary/25' : 'shadow-sm ring-1 ring-line/60 hover:shadow-navy/10')]) }}
 >
     {{-- ============================ Visuel ============================ --}}
     <div class="relative aspect-[4/3] overflow-hidden bg-primary-light">
@@ -70,7 +80,7 @@
                         <span class="skeleton absolute inset-0 rounded-none!" aria-hidden="true"></span>
                     @endif
 
-                    <img src="{{ $slide['src'] }}" alt="{{ $loop->first ? $property->title : '' }}"
+                    <img src="{{ $slide['src'] }}" alt="{{ $slide['alt'] }}"
                         @if ($slide['srcset']) srcset="{{ $slide['srcset'] }}" sizes="{{ \App\Support\ResponsiveImage::CARD_SIZES }}" @endif
                         loading="{{ $eager && $loop->first ? 'eager' : 'lazy' }}"
                         @if ($eager && $loop->first) fetchpriority="high" @endif
@@ -89,20 +99,25 @@
 
         {{-- Badges --}}
         <div class="pointer-events-none absolute top-2.5 left-2.5 flex flex-wrap gap-1.5">
-            <span @class([
-                'rounded-full px-2.5 py-1 text-[11px] leading-none font-bold shadow-sm',
-                'bg-primary text-white' => $property->transaction === \App\Enums\TransactionType::Location,
-                'bg-navy text-white' => $property->transaction === \App\Enums\TransactionType::Vente,
-            ])>{{ $property->transaction->label() }}</span>
+            @if ($enpix)
+                {{-- Logement EnPix : les avantages remplacent les autres badges (2 maximum) --}}
+                <x-badge-avantage :property="$property" />
+            @elseif ($rented)
+                <span class="rounded-full bg-navy px-2.5 py-1 text-[11px] leading-none font-bold text-white shadow-sm">Loué</span>
+            @elseif ($property->isAvailableNow())
+                <span class="rounded-full bg-primary px-2.5 py-1 text-[11px] leading-none font-bold text-white shadow-sm">Disponible</span>
+            @else
+                <span class="rounded-full bg-white/95 px-2.5 py-1 text-[11px] leading-none font-bold text-navy shadow-sm">{{ $property->availabilityLabel() }}</span>
+            @endif
 
-            @if ($hasVideo)
+            @if ($hasVideo && ! $enpix)
                 <span class="inline-flex items-center gap-1 rounded-full bg-white/95 px-2 py-1 text-[11px] leading-none font-bold text-navy shadow-sm">
                     <svg class="size-3" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6.3 2.84A1.5 1.5 0 0 0 4 4.11v11.78a1.5 1.5 0 0 0 2.3 1.27l9.34-5.89a1.5 1.5 0 0 0 0-2.54L6.3 2.84Z"/></svg>
                     Vidéo
                 </span>
             @endif
 
-            @if ($isNew)
+            @if ($isNew && ! $enpix)
                 <span class="rounded-full bg-success px-2.5 py-1 text-[11px] leading-none font-bold text-white shadow-sm">Nouveau</span>
             @endif
         </div>
@@ -142,8 +157,24 @@
     {{-- ============================ Infos ============================ --}}
     <div class="relative flex flex-1 flex-col p-4">
         <p class="text-lg leading-tight font-bold text-primary">{{ $property->formatted_price }}</p>
+        @if ($property->entry_cost)
+            <p class="mt-0.5 text-xs font-medium text-muted">
+                {{ $savings ? 'Entrée' : 'Pour entrer' }} : <span class="font-semibold text-navy">{{ \App\Support\Offre::fcfa($property->entry_cost, $savings > 0) }}</span>
+                @if ($savings)
+                    · <span class="font-semibold text-[#16A34A]">vous économisez {{ \App\Support\Offre::fcfa($savings, true) }}</span>
+                @endif
+            </p>
+        @endif
 
-        <h3 class="mt-1.5 line-clamp-2 leading-snug font-semibold text-navy">
+        <p class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold tracking-wide text-primary/80 uppercase">
+            {{ $kind }}
+            @if ($enpix)
+                <span class="inline-flex items-center gap-1 rounded-full bg-primary-light px-2 py-0.5 text-[10px] tracking-normal text-primary normal-case">
+                    <img src="/icons/icon-192.png" alt="" width="12" height="12" loading="lazy" class="size-3 rounded-sm">Géré par EnPix
+                </span>
+            @endif
+        </p>
+        <h3 class="mt-0.5 line-clamp-2 leading-snug font-semibold text-navy">
             {{-- Lien étiré : toute la zone texte est cliquable --}}
             <a href="{{ $url }}" wire:navigate class="after:absolute after:inset-0 focus:outline-none focus-visible:after:rounded-b-2xl focus-visible:after:ring-2 focus-visible:after:ring-primary">
                 {{ $property->title }}
@@ -164,9 +195,14 @@
                 </span>
             @endif
             @if ($hasRooms && $property->bathrooms > 0)
-                <span class="inline-flex items-center gap-1.5" title="{{ $property->bathrooms }} salle(s) de bain">
+                <span class="inline-flex items-center gap-1.5" title="{{ $property->bathrooms }} douche(s)">
                     <x-icons.bath class="size-4.5" />
-                    {{ $property->bathrooms }}<span class="sr-only"> salle(s) de bain</span>
+                    {{ $property->bathrooms }}<span class="sr-only"> douche(s)</span>
+                </span>
+            @endif
+            @if (in_array($property->electricity_meter?->value, ['individuel', 'prepaye'], true))
+                <span class="inline-flex items-center gap-1" title="Compteur d'électricité {{ $property->electricity_meter->label() }}">
+                    @icon('bolt', 'mini', 'size-4 text-amber-500')<span class="text-xs">{{ $property->electricity_meter->shortLabel() }}</span>
                 </span>
             @endif
             @if ($property->surface_m2)

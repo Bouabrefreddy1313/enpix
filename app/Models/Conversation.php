@@ -49,6 +49,7 @@ class Conversation extends Model
             'type' => ConversationType::class,
             'status' => ConversationStatus::class,
             'last_message_at' => 'datetime',
+            'visit_requested_at' => 'datetime',
             'admin_unread_count' => 'integer',
             'client_unread_count' => 'integer',
         ];

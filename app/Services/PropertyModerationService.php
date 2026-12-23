@@ -75,7 +75,7 @@ class PropertyModerationService
         $this->notifyAdmins(new PropertySubmitted($property->loadMissing('owner.sellerProfile'), $resubmitted));
     }
 
-    /** Le vendeur indique que son bien est loué ou vendu (sans validation). */
+    /** Le vendeur indique que son logement est loué (sans validation). */
     public function close(Property $property, User $user, PropertyStatus $status): void
     {
         abort_unless(in_array($status, PropertyStatus::sellerClosable(), true), 422);
@@ -249,12 +249,16 @@ class PropertyModerationService
             $alerts[] = ['level' => 'danger', 'title' => 'Coordonnées détectées et masquées', 'detail' => (string) $found];
         }
 
-        // Prix anormal : comparaison avec la moyenne des annonces en ligne de la commune (même type, même transaction)
+        foreach ($property->conditionWarnings() as $warning) {
+            $alerts[] = ['level' => 'warning', 'title' => 'Conditions d\'entrée élevées', 'detail' => $warning];
+        }
+
+        // Loyer anormal : comparaison avec la moyenne des annonces en ligne de la commune (même type, même nombre de pièces)
         $average = Property::query()->published()
             ->whereKeyNot($property->id)
             ->where('commune', $property->commune)
             ->where('type', $property->type)
-            ->where('transaction', $property->transaction)
+            ->when($property->rooms, fn ($q) => $q->where('rooms', $property->rooms))
             ->avg('price');
 
         if ($average && $property->price > 0) {
@@ -263,8 +267,8 @@ class PropertyModerationService
             if ($ratio < 0.4 || $ratio > 2.5) {
                 $alerts[] = [
                     'level' => 'warning',
-                    'title' => 'Prix inhabituel pour '.$property->commune,
-                    'detail' => 'Moyenne des '.$property->type->label().'s en '.mb_strtolower($property->transaction->label()).' : '
+                    'title' => 'Loyer inhabituel pour '.$property->commune,
+                    'detail' => 'Loyer moyen des '.mb_strtolower($property->type->plural()).' en ligne : '
                         .number_format((int) $average, 0, ',', ' ').' FCFA ('.($ratio < 1 ? '−' : '+').abs((int) round(($ratio - 1) * 100)).' %).',
                 ];
             }

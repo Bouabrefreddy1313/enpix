@@ -9,14 +9,14 @@
  *  - temps réel (CHAT_DRIVER=reverb) : canal de présence conversation.{id}
  *      → "en train d'écrire…" (whisper) et présence de l'agence dans la discussion
  *
- * config : { maxBytes, accept, conversationId, me, myName, realtime, typingTimeout, agencyOnline }
+ * config : { maxBytes, accept, conversationId, me, myName, realtime, typingTimeout, agencyOnline, draft }
  */
 export default function chat(config) {
     const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const uid = () => `p-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
     return {
-        text: '',
+        text: config.draft || '', // message pré-rempli (ex. « Programmer une visite »)
         pending: [],
         ready: false,
         loadingOlder: false,

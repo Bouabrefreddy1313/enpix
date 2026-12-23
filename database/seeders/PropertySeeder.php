@@ -33,7 +33,8 @@ class PropertySeeder extends Seeder
         $bar?->start();
 
         foreach ($this->listings() as $index => $data) {
-            $area = PropertyFactory::AREAS[$data['commune']] ?? null;
+            $area = PropertyFactory::AREAS[$data['quartier_area'] ?? $data['commune']] ?? PropertyFactory::AREAS[$data['commune']] ?? null;
+            unset($data['quartier_area']);
 
             $property = Property::create([
                 ...$data,
@@ -63,10 +64,10 @@ class PropertySeeder extends Seeder
             ->usingFileName($property->slug.'-cover.jpg')
             ->toMediaCollection('cover');
 
-        $rooms = ['Salon', 'Chambre', 'Cuisine', 'Facade', 'Jardin'];
+        $rooms = ['Salon', 'Chambre', 'Cuisine', 'Facade', 'Cour'];
 
         for ($i = 1; $i <= self::GALLERY_SIZE; $i++) {
-            $label = $property->type === PropertyType::Terrain ? "Terrain - vue {$i}" : $rooms[($index + $i) % count($rooms)].' - '.$property->quartier;
+            $label = $rooms[($index + $i) % count($rooms)].' - '.$property->quartier;
             $path = PlaceholderImage::make("{$tmpDir}/{$property->id}-{$i}.jpg", $property->type, $label, $index + $i);
 
             $property->addMedia($path)
@@ -77,11 +78,131 @@ class PropertySeeder extends Seeder
     }
 
     /**
-     * 20 annonces réalistes à Abidjan.
+     * Logements à louer de démonstration (location uniquement).
+     * Les données d'origine (dont d'anciennes ventes, terrains, bureaux) sont converties par toRental() :
+     * ventes et anciens types ignorés ; période "jour" → résidence meublée ; parking / gardien → champs dédiés.
      *
      * @return list<array<string, mixed>>
      */
     private function listings(): array
+    {
+        return array_values(array_filter(array_map([$this, 'toRental'], [...$this->sourceListings(), ...$this->extraListings()])));
+    }
+
+    private function toRental(array $data): ?array
+    {
+        if (($data['transaction'] ?? 'location') === 'vente' || in_array($data['type'], ['terrain', 'bureau', 'magasin'], true)) {
+            return null;
+        }
+
+        $nightly = ($data['price_period'] ?? 'mois') === 'jour';
+
+        // Location à la nuit (résidence meublée) : retirée du site
+        if ($nightly) {
+            return null;
+        }
+        $features = $data['features'] ?? [];
+
+        if ($data['type'] === 'maison') {
+            $data['type'] = 'maison_basse';
+        }
+
+        // Ancienne commune "Riviera" : quartier de Cocody (coordonnées conservées)
+        if ($data['commune'] === 'Riviera') {
+            $data['quartier_area'] = 'Riviera';
+            $data['commune'] = 'Cocody';
+        }
+
+        $data = [
+            ...$data,
+            'type' => $nightly ? 'residence_meublee' : $data['type'],
+            'price' => $nightly ? 0 : $data['price'],
+            'nightly_price' => $nightly ? $data['price'] : null,
+            'deposit_months' => $nightly ? null : ($data['deposit_months'] ?? 2),
+            'advance_months' => $nightly ? null : ($data['advance_months'] ?? 2),
+            'agency_fee_type' => $nightly ? null : 'mois',
+            'agency_fee' => $nightly ? null : ($data['agency_fee'] ?? 1),
+            'rooms' => $data['rooms'] ?? ($data['type'] === 'studio' ? 1 : ($data['bedrooms'] ? $data['bedrooms'] + max(1, $data['living_rooms']) : null)),
+            'parking' => in_array('parking', $features, true),
+            'security' => array_values(array_filter([in_array('gardien', $features, true) ? 'gardien' : null, 'portail'])),
+            'electricity_meter' => $data['electricity_meter'] ?? 'individuel',
+            'water_meter' => $data['water_meter'] ?? 'individuel',
+            'kitchen' => $data['kitchen'] ?? 'interne',
+            'internal_toilets' => $data['internal_toilets'] ?? true,
+            'features' => array_values(array_diff($features, ['parking', 'gardien'])),
+        ];
+
+        unset($data['transaction'], $data['price_period']);
+
+        return $data;
+    }
+
+    /** @return list<array<string, mixed>> logements typiques d'Abidjan ajoutés pour la démonstration */
+    private function extraListings(): array
+    {
+        return [
+            [
+                'title' => 'Chambre salon propre à Yopougon Maroc',
+                'type' => 'chambre_salon', 'price' => 45_000, 'deposit_months' => 3, 'advance_months' => 3, 'agency_fee' => 1,
+                'commune' => 'Yopougon', 'quartier' => 'Maroc', 'address' => 'Non loin du marché',
+                'bedrooms' => 1, 'bathrooms' => 1, 'living_rooms' => 1, 'surface_m2' => 30, 'furnished' => false,
+                'electricity_meter' => 'prepaye', 'water_meter' => 'partage', 'internal_toilets' => true, 'kitchen' => 'externe',
+                'features' => [],
+                'description' => "Chambre salon carrelée dans une cour commune calme. Douche et toilettes internes, compteur électrique prépayé individuel.
+
+Proche des transports et du marché de Maroc.",
+                'status' => PropertyStatus::Publie, 'is_featured' => false,
+            ],
+            [
+                'title' => 'Chambre salon neuve à Abobo Avocatier',
+                'type' => 'chambre_salon', 'price' => 40_000, 'deposit_months' => 2, 'advance_months' => 2, 'agency_fee' => 1,
+                'commune' => 'Abobo', 'quartier' => 'Avocatier', 'address' => null,
+                'bedrooms' => 1, 'bathrooms' => 1, 'living_rooms' => 1, 'surface_m2' => 28, 'furnished' => false,
+                'features' => [],
+                'description' => "Chambre salon neuve jamais habitée, peinture fraîche, carreaux au sol. Compteurs individuels eau et électricité.
+
+Rue praticable toute l'année.",
+                'status' => PropertyStatus::Publie, 'is_featured' => false,
+            ],
+            [
+                'title' => 'Duplex 5 pièces avec piscine à Cocody Angré',
+                'type' => 'duplex', 'price' => 900_000, 'rooms' => 5,
+                'commune' => 'Cocody', 'quartier' => 'Angré 8e tranche', 'address' => null,
+                'bedrooms' => 4, 'bathrooms' => 4, 'living_rooms' => 1, 'surface_m2' => 260, 'furnished' => false,
+                'features' => ['parking', 'gardien', 'piscine', 'climatisation', 'groupe_electrogene', 'forage'],
+                'description' => "Duplex moderne de 5 pièces dans une résidence fermée avec piscine commune. Quatre chambres en suite, grand salon double hauteur, cuisine équipée.
+
+Gardiennage 24h/24, groupe électrogène et forage.",
+                'status' => PropertyStatus::Publie, 'is_featured' => true,
+            ],
+            [
+                'title' => 'Studio meublé à Marcory Zone 4',
+                'type' => 'studio', 'price' => 120_000, 'deposit_months' => 2, 'advance_months' => 1, 'agency_fee' => 1,
+                'commune' => 'Marcory', 'quartier' => 'Zone 4', 'address' => 'Rue du Dr Blanchard',
+                'bedrooms' => 1, 'bathrooms' => 1, 'living_rooms' => 0, 'surface_m2' => 32, 'furnished' => true,
+                'features' => ['climatisation', 'wifi', 'gardien'],
+                'description' => "Studio meublé et climatisé idéal pour un jeune actif. Kitchenette équipée, douche moderne, wifi inclus.
+
+Quartier animé, proche des restaurants et commerces de la Zone 4.",
+                'status' => PropertyStatus::Publie, 'is_featured' => false,
+            ],
+            [
+                'title' => 'Maison basse 3 pièces avec cour à Koumassi',
+                'type' => 'maison_basse', 'price' => 150_000, 'rooms' => 3,
+                'commune' => 'Koumassi', 'quartier' => 'Remblais', 'address' => null,
+                'bedrooms' => 2, 'bathrooms' => 1, 'living_rooms' => 1, 'surface_m2' => 85, 'furnished' => false,
+                'water_meter' => 'partage',
+                'features' => ['gardien'],
+                'description' => "Maison basse de 3 pièces avec cour privée. Deux chambres, un salon, douche et toilettes internes, cuisine interne.
+
+Compteur électrique individuel, eau partagée avec la cour.",
+                'status' => PropertyStatus::Publie, 'is_featured' => false,
+            ],
+        ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function sourceListings(): array
     {
         return [
             [

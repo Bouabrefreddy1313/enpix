@@ -62,11 +62,12 @@ class PlaceholderImage
 
         // Bâtiment selon le type
         match ($type) {
-            PropertyType::Villa, PropertyType::Maison => self::house($img, $horizon, $type === PropertyType::Villa),
-            PropertyType::Appartement, PropertyType::Studio => self::apartment($img, $horizon, $type === PropertyType::Studio ? 4 : 6),
+            PropertyType::Villa, PropertyType::MaisonBasse, PropertyType::Duplex => self::house($img, $horizon, $type !== PropertyType::MaisonBasse),
+            PropertyType::Appartement, PropertyType::Studio, PropertyType::ChambreSalon, PropertyType::ResidenceMeublee => self::apartment($img, $horizon, in_array($type, [PropertyType::Studio, PropertyType::ChambreSalon], true) ? 4 : 6),
             PropertyType::Bureau => self::tower($img, $horizon),
             PropertyType::Magasin => self::shop($img, $horizon),
             PropertyType::Terrain => self::land($img, $horizon),
+            default => self::apartment($img, $horizon, 6),
         };
 
         self::caption($img, $caption);

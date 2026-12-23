@@ -20,13 +20,14 @@ class Show extends Component
 {
     use InteractsWithChat, WithFileUploads;
 
-    public const QUICK_REPLIES = [
-        'Est-ce toujours disponible ?',
-        'Peut-on visiter ?',
-        'Le prix est-il négociable ?',
-    ];
+    // Suggestions de messages du client : config('location.quick_replies')
 
     public Conversation $conversation;
+
+    /** Message pré-rempli (bouton « Programmer une visite » de la fiche : ?visite=1). */
+    public ?string $draft = null;
+
+    public const VISIT_MESSAGE = 'Je souhaite visiter ce logement. Quelles sont vos disponibilités ?';
 
     public function mount(Conversation $conversation, MessageService $messages): void
     {
@@ -34,6 +35,10 @@ class Show extends Component
 
         $this->conversation = $conversation;
         $messages->markAsRead($conversation, auth()->user());
+
+        if (request()->boolean('visite') && ! auth()->user()->isAdmin()) {
+            $this->draft = self::VISIT_MESSAGE;
+        }
     }
 
     /** L'agence est "en ligne" si un admin a été actif dans les 5 dernières minutes. */

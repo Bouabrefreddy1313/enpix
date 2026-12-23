@@ -31,14 +31,15 @@ final class Navigation
             ],
             User::ROLE_ADMIN => [
                 ['label' => 'Accueil', 'icon' => 'home', 'href' => $link('home', [], url('/')), 'match' => '^/$'],
-                ['label' => 'Rechercher', 'icon' => 'magnifying-glass', 'href' => $link('properties.index'), 'match' => '^/annonces'],
+                ['label' => 'Louer', 'icon' => 'magnifying-glass', 'href' => $link('properties.index'), 'match' => '^/(location|annonce/)'],
                 ['label' => 'Admin', 'icon' => 'squares-2x2', 'href' => $link('admin.dashboard'), 'match' => '^/admin/?$'],
                 ['label' => 'Messages', 'icon' => 'chat-bubble-left-right', 'href' => $link('admin.conversations.index'), 'match' => '^/admin/messages', 'badge' => $unreadMessages],
                 ['label' => 'Profil', 'icon' => 'user', 'href' => $link('profile'), 'match' => '^/profil'],
             ],
             default => [
                 ['label' => 'Accueil', 'icon' => 'home', 'href' => $link('home', [], url('/')), 'match' => '^/$'],
-                ['label' => 'Rechercher', 'icon' => 'magnifying-glass', 'href' => $link('properties.index'), 'match' => '^/annonces'],
+                ['label' => 'Louer', 'icon' => 'magnifying-glass', 'href' => $link('properties.index'), 'match' => '^/(location|annonce/)'],
+                ['label' => 'Découvrir', 'icon' => 'play-circle', 'href' => $link('discover'), 'match' => '^/decouvrir'],
                 ['label' => 'Favoris', 'icon' => 'heart', 'href' => $link('favorites.index'), 'match' => '^/favoris', 'gate' => $user ? null : 'favorites'],
                 // gate : pour un invité, ouvre le modal de connexion rapide au lieu de la page
                 ['label' => 'Messages', 'icon' => 'chat-bubble-left-right', 'href' => $link('conversations.index'), 'match' => '^/messages', 'badge' => $unreadMessages, 'gate' => $user ? null : 'messages'],

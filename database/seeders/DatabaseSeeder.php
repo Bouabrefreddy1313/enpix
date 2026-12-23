@@ -16,6 +16,7 @@ class DatabaseSeeder extends Seeder
             AdminSeeder::class,
             QuickReplySeeder::class,
             PropertySeeder::class,
+            GuideSeeder::class, // 6 brouillons, jamais publiés automatiquement
         ]);
 
         // Clients, conversations, favoris et visites fictifs : jamais en production.

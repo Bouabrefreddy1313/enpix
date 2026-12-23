@@ -30,6 +30,8 @@
         ['label' => 'Clients', 'icon' => 'users', 'route' => 'admin.clients.index', 'pattern' => 'admin.clients.*'],
         ['label' => 'Vendeurs', 'icon' => 'building-storefront', 'route' => 'admin.sellers.index', 'pattern' => 'admin.sellers.*'],
         ['label' => 'Statistiques', 'icon' => 'chart-bar', 'route' => 'admin.statistics', 'pattern' => 'admin.statistics*'],
+        ['label' => 'Guides', 'icon' => 'book-open', 'route' => 'admin.guides.index', 'pattern' => 'admin.guides.*'],
+        ['label' => 'SEO', 'icon' => 'magnifying-glass-circle', 'route' => 'admin.seo.pages', 'pattern' => 'admin.seo.*'],
         ['label' => 'Paramètres', 'icon' => 'cog-6-tooth', 'route' => 'admin.settings', 'pattern' => 'admin.settings*'],
     ];
 
@@ -37,7 +39,7 @@
 @endphp
 
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="bg-page">
+<html lang="fr-CI" class="bg-page">
 <head>
     @include('partials.app-head', ['title' => $title ? $title.' · Admin' : 'Admin'])
 </head>

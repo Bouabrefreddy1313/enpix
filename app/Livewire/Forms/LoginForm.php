@@ -58,6 +58,12 @@ class LoginForm extends Form
 
         $this->ensureIsNotRateLimited();
 
+        // « Rester connecté » : même durée que la connexion par code (config/otp.php, 90 jours)
+        $guard = Auth::guard('web');
+        if (method_exists($guard, 'setRememberDuration')) {
+            $guard->setRememberDuration((int) config('otp.remember_days', 90) * 24 * 60);
+        }
+
         if (! Auth::attempt($credentials + ['password' => $this->password], $this->remember)) {
             RateLimiter::hit($this->throttleKey());
 

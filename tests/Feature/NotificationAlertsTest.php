@@ -127,16 +127,14 @@ class NotificationAlertsTest extends TestCase
     {
         Notification::fake();
 
-        $this->client->forceFill(['notification_preferences' => ['communes' => ['Cocody'], 'transaction' => 'location']])->save();
-        $wantsSale = User::factory()->client()->create(['notification_preferences' => ['communes' => ['Cocody'], 'transaction' => 'vente']]);
+        $this->client->forceFill(['notification_preferences' => ['communes' => ['Cocody']]])->save();
         $otherZone = User::factory()->client()->create(['notification_preferences' => ['communes' => ['Yopougon']]]);
         $zonesOff = User::factory()->client()->create(['notification_preferences' => ['communes' => ['Cocody'], 'zones' => false]]);
 
-        $property = Property::factory()->create(['commune' => 'Cocody', 'transaction' => 'location', 'status' => PropertyStatus::Publie]);
+        $property = Property::factory()->create(['commune' => 'Cocody', 'status' => PropertyStatus::Publie]);
         (new NotifyMatchingFavorites($property->id))->handle();
 
-        Notification::assertSentTo($this->client, MatchingPropertyPublished::class, fn ($n) => $n->reason === 'zone' && $n->title($this->client) === 'Nouveau bien à Cocody');
-        Notification::assertNotSentTo($wantsSale, MatchingPropertyPublished::class);
+        Notification::assertSentTo($this->client, MatchingPropertyPublished::class, fn ($n) => $n->reason === 'zone' && $n->title($this->client) === 'Nouveau logement à louer à Cocody');
         Notification::assertNotSentTo($otherZone, MatchingPropertyPublished::class);
         Notification::assertNotSentTo($zonesOff, MatchingPropertyPublished::class);
         Notification::assertNotSentTo($this->admin, MatchingPropertyPublished::class);
@@ -158,13 +156,12 @@ class NotificationAlertsTest extends TestCase
     {
         Livewire::actingAs($this->client)->test(Profile::class)
             ->set('alertCommunes', ['Cocody', 'Marcory'])
-            ->set('alertTransaction', 'vente')
             ->set('notifyMessages', false)
             ->assertHasNoErrors();
 
         $prefs = $this->client->fresh()->notificationPreferences();
         $this->assertSame(['Cocody', 'Marcory'], $prefs['communes']);
-        $this->assertSame('vente', $prefs['transaction']);
+        $this->assertArrayNotHasKey('transaction', $prefs);
         $this->assertFalse($prefs['messages']);
         $this->assertFalse($this->client->fresh()->wantsNotification('messages'));
 

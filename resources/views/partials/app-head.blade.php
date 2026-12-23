@@ -16,18 +16,11 @@
     <meta name="chat-url" content="{{ auth()->user()->isAdmin() ? url('/admin/messages').'?c={id}' : url('/messages').'/{id}' }}">
 @endauth
 
-<title>{{ $title ? $title.' · '.config('app.name') : config('app.name') }}</title>
-
-{{-- SEO : balises spécifiques à la page (slot "seo") ou valeurs par défaut --}}
-@if (isset($seo) && trim((string) $seo) !== '')
-    {{ $seo }}
-@else
-    <meta name="description" content="Annonces immobilières à Abidjan : appartements, maisons, villas et terrains à louer ou à vendre, avec photos et vidéos.">
-    <meta property="og:site_name" content="{{ config('app.name') }}">
-    <meta property="og:type" content="website">
-    <meta property="og:title" content="{{ $title ? $title.' · '.config('app.name') : config('app.name') }}">
-    <meta property="og:url" content="{{ url()->current() }}">
-@endif
+{{-- SEO : balises de la page (SeoData passé par le layout), sinon valeurs par défaut
+     (noindex automatique sur les zones privées et la recherche interne). Voir App\Services\Seo. --}}
+{{-- Barre d'annonce fermée : masquée avant l'affichage (aucun clignotement) --}}
+<script>try { if (localStorage.getItem('enpix-promo') === '0') document.documentElement.classList.add('promo-closed') } catch (e) {}</script>
+<x-seo.meta :seo="$seoData ?? app(\App\Services\Seo\SeoService::class)->defaults($title ?? null)" />
 
 {{-- Active les animations x-reveal uniquement si JS est disponible --}}
 <script>document.documentElement.classList.add('js')</script>

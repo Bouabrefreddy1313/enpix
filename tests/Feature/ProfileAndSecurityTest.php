@@ -58,6 +58,7 @@ class ProfileAndSecurityTest extends TestCase
     {
         $other = User::factory()->create(['phone' => '+2250544332211']);
 
+        // Connexion par code désactivée (par défaut) : le numéro se modifie directement dans le formulaire
         Livewire::actingAs($this->client)->test(Profile::class)
             ->set('phone', '0544332211')
             ->call('save')

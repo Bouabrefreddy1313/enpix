@@ -13,6 +13,9 @@ import carousel from './carousel';
 import tabbar from './tabbar';
 import gallery, { goBack } from './gallery';
 import { installPrompt, updatePrompt } from './pwa';
+import discover from './discover';
+import { shareListing } from './share';
+import { registerRecent } from './recent';
 
 const prefersReducedMotion = () =>
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -99,6 +102,9 @@ function registerToasts(Alpine) {
 function register(Alpine) {
     registerReveal(Alpine);
     registerToasts(Alpine);
+    registerRecent(Alpine);
+    Alpine.data('discover', discover);
+    window.shareListing = shareListing;
     Alpine.data('carousel', carousel);
     Alpine.data('tabbar', tabbar);
     Alpine.data('gallery', gallery);

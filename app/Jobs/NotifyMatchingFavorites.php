@@ -14,8 +14,8 @@ use Illuminate\Support\Facades\Notification;
 /**
  * À la (première) publication d'une annonce, prévient les clients intéressés — cloche + push :
  *   1. ceux qui SUIVENT l'annonceur (préférence « followed ») ;
- *   2. ceux qui surveillent la commune (préférence « zones », communes choisies, location / vente) ;
- *   3. ceux qui ont en favori un bien semblable : même commune, type et transaction (préférence « zones »).
+ *   2. ceux qui surveillent la commune (préférence « zones », communes choisies) ;
+ *   3. ceux qui ont en favori un logement semblable : même commune et même type (préférence « zones »).
  * Un client ne reçoit qu'UNE notification par annonce (motif le plus précis). Jamais le propriétaire,
  * ni les admins ni les vendeurs.
  */
@@ -54,14 +54,14 @@ class NotifyMatchingFavorites implements ShouldQueue
                 ->filter(fn (User $u) => $u->wantsNotification('followed')), 'followed');
         }
 
-        // 2. Zones surveillées (commune + éventuellement location / vente)
+        // 2. Zones surveillées (communes choisies dans le profil)
         $add($this->clients($property)
             ->whereJsonContains('notification_preferences->communes', $property->commune)
             ->get()
             ->filter(function (User $u) use ($property) {
                 $prefs = $u->notificationPreferences();
 
-                return $prefs['zones'] && (! $prefs['transaction'] || $prefs['transaction'] === $property->transaction->value);
+                return (bool) $prefs['zones'];
             }), 'zone');
 
         // 3. Biens semblables aux favoris
@@ -69,8 +69,7 @@ class NotifyMatchingFavorites implements ShouldQueue
             ->whereHas('favorites', fn ($q) => $q
                 ->whereKeyNot($property->id)
                 ->where('commune', $property->commune)
-                ->where('type', $property->type)
-                ->where('transaction', $property->transaction))
+                ->where('type', $property->type))
             ->whereDoesntHave('favorites', fn ($q) => $q->whereKey($property->id))
             ->get()
             ->filter(fn (User $u) => $u->wantsNotification('zones')), 'favorites');

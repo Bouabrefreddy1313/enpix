@@ -18,17 +18,17 @@
     $bannerMobile = is_file(public_path('images/auth-banner-mobile.webp')) ? '/images/auth-banner-mobile.webp' : null;
 
     $arguments = [
-        ['icon' => 'check-badge', 'title' => 'Annonces vérifiées', 'text' => 'Chaque bien est visité et contrôlé par notre équipe.'],
+        ['icon' => 'tag', 'title' => 'Frais d\'agence à '.\App\Support\Offre::pourcentageTexte(), 'text' => 'Au lieu d\''.\App\Support\Offre::moisMarcheTexte().' de loyer en général, sur les logements gérés par EnPix.'],
+        ['icon' => 'check-badge', 'title' => 'Annonces vérifiées', 'text' => 'Chaque annonce est relue et validée par notre équipe.'],
         ['icon' => 'chat-bubble-left-right', 'title' => 'Discutez directement avec nous', 'text' => 'Posez vos questions et recevez photos et vidéos.'],
-        ['icon' => 'calendar-days', 'title' => 'Visites sur rendez-vous', 'text' => 'Choisissez le créneau qui vous arrange.'],
+        ['icon' => 'calendar-days', 'title' => 'Visites dès '.\App\Support\Offre::fcfa(\App\Support\Offre::visitePremiere(), true), 'text' => 'Puis '.\App\Support\Offre::fcfa(\App\Support\Offre::visiteSuivante(), true).' par logement suivant, sur rendez-vous.'],
     ];
 @endphp
 
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="bg-navy lg:bg-white">
+<html lang="fr-CI" class="bg-navy lg:bg-white">
 <head>
-    @include('partials.app-head', ['title' => $title, 'seo' => null])
-    <meta name="robots" content="noindex">
+    @include('partials.app-head', ['title' => $title])
     @if ($banner)
         <link rel="preload" as="image" href="{{ $bannerMobile ?? $banner }}" @if ($bannerMobile) media="(max-width: 1023px)" @endif fetchpriority="high">
     @endif
@@ -78,8 +78,9 @@
                     <p class="text-[22px] leading-tight font-extrabold text-white text-balance sm:text-3xl lg:text-[2.6rem] lg:leading-[1.1]">
                         Trouvez votre futur chez-vous à Abidjan
                     </p>
-                    <p class="mt-3 hidden text-base text-white/75 lg:block">
-                        Appartements, maisons, villas et terrains : à louer ou à vendre, avec photos et vidéos.
+                    <p class="mt-3 text-sm text-white/80 lg:text-base">
+                        Frais d'agence {{ \App\Support\Offre::pourcentageTexte() }} • Visites dès {{ \App\Support\Offre::fcfa(\App\Support\Offre::visitePremiere(), true) }}
+                        <span class="hidden lg:inline">— sur les logements gérés par EnPix.</span>
                     </p>
 
                     <ul class="mt-10 hidden space-y-5 lg:block">

@@ -64,9 +64,9 @@ class SellerWorkflowTest extends TestCase
         return Livewire::actingAs($this->seller)->test(SellerEditor::class)
             ->set('form.title', $fields['title'])
             ->set('form.type', 'villa')
-            ->set('form.transaction', 'location')
+            ->set('form.rooms', 3)
             ->set('form.price', '400 000')
-            ->set('form.price_period', 'mois')
+            ->set('form.deposit_months', 2)
             ->call('next')->assertHasNoErrors()
             ->set('form.commune', 'Cocody')
             ->set('form.quartier', 'Angré')
@@ -161,7 +161,7 @@ class SellerWorkflowTest extends TestCase
         Notification::fake();
         $client = User::factory()->client()->create(['phone' => '+2250708123456']);
 
-        $this->actingAs($client)->get(route('profile'))->assertSee('Je veux publier un bien');
+        $this->actingAs($client)->get(route('profile'))->assertSee('Publier mon logement à louer');
 
         Livewire::actingAs($client)->test(BecomeSeller::class)
             ->set('seller_type', 'particulier')
@@ -194,7 +194,7 @@ class SellerWorkflowTest extends TestCase
         $this->seller->sellerProfile->forceFill(['suspended_at' => now()])->save();
 
         $this->assertFalse(Property::query()->published()->whereKey($published->id)->exists());
-        $this->get(route('properties.show', $published))->assertNotFound();
+        $this->get(route('properties.show', $published))->assertStatus(301); // déjà publiée : redirigée, jamais 404
     }
 
     public function test_property_page_never_shows_the_seller_and_shows_the_owner_banner(): void
@@ -216,7 +216,7 @@ class SellerWorkflowTest extends TestCase
         // Aperçu de sa propre annonce en attente (invisible pour les autres)
         $pending = $this->sellerProperty(['status' => PropertyStatus::EnAttente, 'published_at' => null]);
         $this->actingAs($this->seller)->get(route('properties.show', $pending))->assertOk();
-        $this->actingAs(User::factory()->client()->create())->get(route('properties.show', $pending))->assertNotFound();
+        $this->actingAs(User::factory()->client()->create())->get(route('properties.show', $pending))->assertStatus(410);
     }
 
     /* ============================ Cycle de validation ============================ */
@@ -368,8 +368,8 @@ class SellerWorkflowTest extends TestCase
     public function test_admin_created_listing_is_published_directly(): void
     {
         Livewire::actingAs($this->admin)->test(\App\Livewire\Admin\Properties\Editor::class)
-            ->set('form.title', 'Studio meublé à Marcory')->set('form.type', 'studio')->set('form.transaction', 'location')
-            ->set('form.price', '150000')->set('form.price_period', 'mois')
+            ->set('form.title', 'Studio meublé à Marcory')->set('form.type', 'studio')
+            ->set('form.price', '150000')
             ->set('form.commune', 'Marcory')->set('form.quartier', 'Zone 4')
             ->set('upload', UploadedFile::fake()->image('studio.jpg', 1200, 900))
             ->set('form.description', 'Studio meublé, climatisé, proche de toutes commodités et des transports.')
@@ -463,7 +463,7 @@ class SellerWorkflowTest extends TestCase
 
     public function test_seller_can_mark_a_listing_as_rented_without_validation(): void
     {
-        $property = $this->sellerProperty(['status' => PropertyStatus::Publie, 'transaction' => 'location']);
+        $property = $this->sellerProperty(['status' => PropertyStatus::Publie]);
 
         Livewire::actingAs($this->seller)->test(SellerProperties::class)
             ->call('close', $property->id, 'loue')

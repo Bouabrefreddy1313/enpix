@@ -22,14 +22,14 @@
     $menu = [
         ['label' => 'Tableau de bord', 'icon' => 'squares-2x2', 'route' => 'seller.dashboard', 'pattern' => 'seller.dashboard'],
         ['label' => 'Mes annonces', 'icon' => 'home-modern', 'route' => 'seller.properties.index', 'pattern' => ['seller.properties.index', 'seller.properties.show', 'seller.properties.edit']],
-        ['label' => 'Publier un bien', 'icon' => 'plus-circle', 'route' => 'seller.properties.create', 'pattern' => 'seller.properties.create'],
+        ['label' => 'Publier mon logement à louer', 'icon' => 'plus-circle', 'route' => 'seller.properties.create', 'pattern' => 'seller.properties.create'],
         ['label' => 'Messages', 'icon' => 'chat-bubble-left-right', 'route' => 'conversations.index', 'pattern' => 'conversations.*', 'badge' => $unreadMessages],
         ['label' => 'Mon profil', 'icon' => 'user-circle', 'route' => 'profile', 'pattern' => 'profile'],
     ];
 @endphp
 
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="bg-page">
+<html lang="fr-CI" class="bg-page">
 <head>
     @include('partials.app-head', ['title' => $title ? $title.' · Espace vendeur' : 'Espace vendeur'])
 </head>
@@ -99,7 +99,7 @@
                 <p class="min-w-0 flex-1 truncate text-sm font-semibold text-muted lg:hidden">Espace vendeur</p>
 
                 <div class="ml-auto flex items-center gap-1">
-                    <x-button size="sm" :href="route('seller.properties.create')" icon="plus" class="hidden lg:inline-flex">Publier un bien</x-button>
+                    <x-button size="sm" :href="route('seller.properties.create')" icon="plus" class="hidden lg:inline-flex">Publier mon logement à louer</x-button>
                     @livewire(\App\Livewire\NotificationBell::class, key('bell'))
                 </div>
             </div>

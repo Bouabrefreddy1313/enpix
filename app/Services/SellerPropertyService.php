@@ -25,8 +25,10 @@ class SellerPropertyService
 {
     /** Champs comparés pour les modifications d'une annonce en ligne. */
     private const TRACKED = [
-        'title', 'type', 'transaction', 'price', 'price_period', 'city', 'commune', 'quartier', 'address',
-        'latitude', 'longitude', 'bedrooms', 'bathrooms', 'living_rooms', 'surface_m2', 'furnished', 'features', 'description',
+        'title', 'type', 'rooms', 'price', 'nightly_price', 'deposit_months', 'advance_months', 'agency_fee_type', 'agency_fee',
+        'available_from', 'city', 'commune', 'quartier', 'address', 'latitude', 'longitude', 'bedrooms', 'bathrooms', 'living_rooms',
+        'surface_m2', 'furnished', 'internal_toilets', 'kitchen', 'electricity_meter', 'water_meter', 'security', 'parking', 'floor',
+        'car_access', 'features', 'description', 'road_distance', 'rainy_access', 'transports', 'nearby', 'nearby_note',
     ];
 
     public function __construct(
@@ -41,6 +43,9 @@ class SellerPropertyService
      */
     public function save(User $seller, ?Property $property, array $fields, array $media, bool $submit = false): array
     {
+        // Jamais d'avantages EnPix sur une annonce vendeur, même si la requête est forcée
+        unset($fields['offre_frais_reduits'], $fields['offre_visite_reduite'], $fields['offre_economie']);
+
         [$fields, $contacts] = $this->scrub($fields);
 
         $property ??= new Property;
@@ -77,6 +82,7 @@ class SellerPropertyService
             $media['videos'],
             $media['removed'],
             $media['posters'],
+            $media['captions'] ?? [],
         );
 
         if ($submit) {

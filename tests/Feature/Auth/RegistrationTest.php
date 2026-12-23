@@ -45,7 +45,7 @@ class RegistrationTest extends TestCase
         $this->get('/register')
             ->assertOk()
             ->assertSee('Je cherche un logement')
-            ->assertSee('Je propose un bien');
+            ->assertSee('Je mets un logement en location');
 
         // Étape 2 : formulaire
         Volt::test('auth.register')->call('choose', 'client')

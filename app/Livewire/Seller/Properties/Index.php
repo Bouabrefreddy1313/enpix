@@ -105,7 +105,7 @@ class Index extends Component
         $moderation->close($property, auth()->user(), $target);
 
         unset($this->properties, $this->counts);
-        $this->dispatch('toast', message: 'Annonce marquée « '.mb_strtolower($target->label()).' » : elle n\'est plus visible.', type: 'success');
+        $this->dispatch('toast', message: 'Logement marqué loué : il reste visible 60 jours avec la mention « loué », puis il est retiré.', type: 'success');
     }
 
     public function delete(int $id): void

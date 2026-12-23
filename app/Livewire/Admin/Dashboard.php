@@ -92,6 +92,39 @@ class Dashboard extends Component
         ];
     }
 
+    /**
+     * Offre EnPix : annonces avec avantages, demandes de visite (période), économies annoncées et réalisées.
+     *
+     * @return array{listings: int, visits: int, announced: int, realized: int}
+     */
+    #[Computed]
+    public function offers(): array
+    {
+        $stats = $this->stats;
+        $offer = fn ($q) => $q->where(fn ($q) => $q->where('offre_frais_reduits', true)->orWhere('offre_visite_reduite', true));
+
+        return [
+            'listings' => \App\Models\Property::query()->published()->where($offer)->count(),
+            'visits' => \App\Models\Conversation::query()
+                ->whereBetween('visit_requested_at', [$stats->from, $stats->to])
+                ->whereHas('property', $offer)->count(),
+            // Économie annoncée : chaque locataire intéressé (discussion ouverte) par un logement EnPix à frais réduits
+            'announced' => (int) \App\Models\Conversation::query()
+                ->join('properties', 'properties.id', '=', 'conversations.property_id')
+                ->where('properties.offre_frais_reduits', true)
+                ->sum('properties.offre_economie'),
+            // Économie réalisée : logements EnPix loués (montant figé à la location)
+            'realized' => \App\Support\HomeCache::totalSavings(),
+        ];
+    }
+
+    /** Codes de connexion envoyés (suivi des coûts SMS / WhatsApp). */
+    #[Computed]
+    public function otp(): array
+    {
+        return \App\Services\Otp\OtpService::stats();
+    }
+
     public function chartKey(): string
     {
         return $this->stats->from->timestamp.'-'.$this->stats->to->timestamp;

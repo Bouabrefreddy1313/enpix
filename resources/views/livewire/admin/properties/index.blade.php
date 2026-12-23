@@ -1,6 +1,5 @@
 @use('App\Enums\PropertyStatus')
 @use('App\Enums\PropertyType')
-@use('App\Enums\TransactionType')
 
 @php
     $columns = [
@@ -67,13 +66,6 @@
                 @endforeach
             </select>
 
-            <select wire:model.live="transaction" aria-label="Transaction" class="form-select h-11 rounded-xl border-line text-base text-navy focus:border-primary focus:ring-4 focus:ring-primary/15 sm:text-sm">
-                <option value="">Location et vente</option>
-                @foreach (TransactionType::options() as $value => $label)
-                    <option value="{{ $value }}">{{ $label }}</option>
-                @endforeach
-            </select>
-
             <select wire:model.live="commune" aria-label="Commune" class="form-select h-11 rounded-xl border-line text-base text-navy focus:border-primary focus:ring-4 focus:ring-primary/15 sm:text-sm">
                 <option value="">Toutes les communes</option>
                 @foreach (config('immo.communes') as $c)
@@ -109,7 +101,7 @@
             </x-empty-state>
         </div>
     @else
-        <div wire:loading.delay.class="opacity-60" wire:target="search,status,type,transaction,commune,sortBy,resetFilters,gotoPage,nextPage,previousPage" class="transition-opacity">
+        <div wire:loading.delay.class="opacity-60" wire:target="search,status,type,commune,sortBy,resetFilters,gotoPage,nextPage,previousPage" class="transition-opacity">
 
             {{-- ======================= Desktop : tableau ======================= --}}
             <div class="hidden overflow-x-auto rounded-2xl bg-card shadow-sm ring-1 ring-line/60 lg:block">
@@ -148,7 +140,7 @@
                                         {{ $property->title }}
                                     </a>
                                     <p class="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
-                                        {{ $property->type->label() }} · {{ $property->transaction->label() }}
+                                        {{ trim($property->type->label().' '.($property->roomsLabel() ?? '')) }}
                                         @if ($property->is_featured)
                                             <span class="inline-flex items-center gap-0.5 font-semibold text-warning">@icon('star', 'micro', 'size-3.5') En avant</span>
                                         @endif

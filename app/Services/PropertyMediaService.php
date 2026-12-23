@@ -48,6 +48,8 @@ class PropertyMediaService
      * @param  array<string, UploadedFile>  $videoUploads
      * @param  list<int|string>  $removedMediaIds
      * @param  array<string, UploadedFile>  $videoPosters  miniatures capturées (même clé que la vidéo)
+     * @param  array<string, ?string>  $captions  légende de chaque photo (clé de galerie => clé de config('location.photo_captions'))
+     * @param  array<string, ?string>  $alts  texte alternatif personnalisé (clé de galerie => texte)
      */
     public function sync(
         Property $property,
@@ -58,6 +60,8 @@ class PropertyMediaService
         array $videoUploads,
         array $removedMediaIds,
         array $videoPosters = [],
+        array $captions = [],
+        array $alts = [],
     ): void {
         // 1. Suppressions : uniquement les médias appartenant réellement à cette annonce
         $owned = $this->ownedMedia($property);
@@ -66,7 +70,33 @@ class PropertyMediaService
         $owned = $this->ownedMedia($property)->keyBy('id');
 
         // 2. Photos (dans l'ordre choisi)
-        $images = $this->resolve($imageOrder, $owned, $imageUploads, fn (UploadedFile $file) => $this->storeImage($property, $file));
+        $number = $owned->whereIn('collection_name', ['cover', 'images'])->count();
+        $images = $this->resolve($imageOrder, $owned, $imageUploads, function (UploadedFile $file) use ($property, &$number) {
+            return $this->storeImage($property, $file, number: ++$number);
+        });
+
+        // Légendes et textes alternatifs (SEO + accessibilité) : clés de galerie "media:{id}" / "upload:{clé}"
+        $allowed = array_keys((array) config('location.photo_captions'));
+        foreach ($images as $key => $media) {
+            $values = [];
+            if (array_key_exists($key, $captions)) {
+                $values['caption'] = in_array($captions[$key], $allowed, true) ? $captions[$key] : null;
+            }
+            if (array_key_exists($key, $alts)) {
+                $values['alt'] = mb_substr(trim(strip_tags((string) $alts[$key])), 0, 150) ?: null;
+            }
+
+            $changed = false;
+            foreach ($values as $prop => $value) {
+                if (($media->getCustomProperty($prop) ?: null) !== $value) {
+                    $value === null ? $media->forgetCustomProperty($prop) : $media->setCustomProperty($prop, $value);
+                    $changed = true;
+                }
+            }
+            if ($changed) {
+                $media->save();
+            }
+        }
 
         if ($images->isNotEmpty()) {
             $cover = $images->get((string) $coverKey) ?? $images->first();
@@ -138,7 +168,7 @@ class PropertyMediaService
      * Compresse la photo en WebP (orientation EXIF corrigée, métadonnées supprimées,
      * redimensionnée à 2560 px max) puis l'ajoute à la collection "images".
      */
-    public function storeImage(Property $property, UploadedFile $file, string $collection = 'images', array $customProperties = []): Media
+    public function storeImage(Property $property, UploadedFile $file, string $collection = 'images', array $customProperties = [], ?int $number = null): Media
     {
         // Empreinte du fichier d'origine : repère les photos identiques (doublons) lors de la validation
         $sha1 = sha1_file($file->getRealPath()) ?: null;
@@ -147,15 +177,17 @@ class PropertyMediaService
         File::ensureDirectoryExists($dir);
         $webpPath = $dir.'/'.Str::uuid().'.webp';
 
-        Image::decodePath($file->getRealPath())
-            ->scaleDown(self::IMAGE_MAX_SIDE, self::IMAGE_MAX_SIDE)
-            ->encode(new WebpEncoder(quality: self::WEBP_QUALITY, strip: true))
-            ->save($webpPath);
+        $image = Image::decodePath($file->getRealPath())->scaleDown(self::IMAGE_MAX_SIDE, self::IMAGE_MAX_SIDE);
+        $size = ['width' => $image->width(), 'height' => $image->height()];
+        $image->encode(new WebpEncoder(quality: self::WEBP_QUALITY, strip: true))->save($webpPath);
+
+        // Nom de fichier SEO : appartement-3-pieces-cocody-angre-1.webp (chaque média a son propre dossier)
+        $number ??= $property->media()->whereIn('collection_name', ['cover', 'images', 'pending_images'])->count() + 1;
 
         $media = $property->addMedia($webpPath) // déplacé (pas copié) dans le stockage medialibrary
             ->usingName($this->displayName($file))
-            ->usingFileName($property->slug.'-'.Str::lower(Str::random(6)).'.webp')
-            ->withCustomProperties(array_filter(['sha1' => $sha1]) + $customProperties)
+            ->usingFileName(Str::limit($property->seoSlug(), 90, '').'-'.$number.'.webp')
+            ->withCustomProperties(array_filter(['sha1' => $sha1]) + $size + $customProperties)
             ->toMediaCollection($collection);
 
         @unlink($file->getRealPath());

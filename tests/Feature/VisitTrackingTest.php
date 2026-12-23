@@ -106,7 +106,7 @@ class VisitTrackingTest extends TestCase
     public function test_prefetch_and_not_found_pages_are_ignored(): void
     {
         $this->withHeaders(['User-Agent' => self::DESKTOP, 'Sec-Purpose' => 'prefetch'])->get(route('home'));
-        $this->withHeader('User-Agent', self::DESKTOP)->get('/annonces/bien-inexistant')->assertNotFound();
+        $this->withHeader('User-Agent', self::DESKTOP)->get('/page-inexistante')->assertNotFound();
 
         $this->assertDatabaseCount('page_visits', 0);
     }

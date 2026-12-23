@@ -35,6 +35,11 @@ class User extends Authenticatable // implements MustVerifyEmail
      *
      * @var list<string>
      */
+    /** Valeurs par défaut (identiques à la base) : un compte classique a un mot de passe. */
+    protected $attributes = [
+        'has_password' => true,
+    ];
+
     protected $fillable = [
         'name',
         'email',
@@ -65,6 +70,8 @@ class User extends Authenticatable // implements MustVerifyEmail
             'email_verified_at' => 'datetime',
             'last_seen_at' => 'datetime',
             'password' => 'hashed',
+            'has_password' => 'boolean',
+            'phone_verified_at' => 'datetime',
             'notification_preferences' => 'array',
         ];
     }
@@ -166,10 +173,9 @@ class User extends Authenticatable // implements MustVerifyEmail
         'followed' => true,   // nouvelle annonce d'un annonceur suivi
         'zones' => true,      // nouvelle annonce dans mes zones / proche de mes favoris
         'communes' => [],     // zones surveillées
-        'transaction' => null, // null = location et vente
     ];
 
-    /** @return array{messages: bool, followed: bool, zones: bool, communes: list<string>, transaction: ?string} */
+    /** @return array{messages: bool, followed: bool, zones: bool, communes: list<string>} */
     public function notificationPreferences(): array
     {
         return array_merge(self::NOTIFICATION_DEFAULTS, (array) $this->notification_preferences);

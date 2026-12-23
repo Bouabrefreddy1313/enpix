@@ -39,7 +39,7 @@ class Index extends Component
         return Conversation::query()
             ->forClient(auth()->user())
             ->with([
-                'property' => fn ($q) => $q->select('id', 'title', 'slug', 'price', 'price_period', 'transaction', 'commune', 'quartier', 'reference', 'type', 'deleted_at'),
+                'property' => fn ($q) => $q->select('id', 'title', 'slug', 'price', 'nightly_price', 'lease_duration', 'commune', 'quartier', 'reference', 'type', 'rooms', 'deleted_at'),
                 'property.media' => fn ($q) => $q->whereIn('collection_name', ['cover']),
                 'latestMessage.media',
             ])

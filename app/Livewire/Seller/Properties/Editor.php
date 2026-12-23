@@ -42,6 +42,25 @@ class Editor extends AdminEditor
         return min(self::SELLER_VIDEO_MAX_KB, (int) config('immo.media.video_max_kb'));
     }
 
+    /** Les avantages EnPix n'existent pas pour un vendeur : toute tentative de les modifier est refusée. */
+    public function updating(string $name, mixed $value): void
+    {
+        abort_if(str_starts_with($name, 'offre'), 403);
+    }
+
+    public function mount(?Property $property = null): void
+    {
+        parent::mount($property);
+
+        // Pas de conditions pré-remplies pour un vendeur ; options EnPix toujours désactivées
+        if (! $this->property) {
+            $this->form->deposit_months = null;
+            $this->form->advance_months = null;
+        }
+        $this->offreFraisReduits = false;
+        $this->offreVisiteReduite = false;
+    }
+
     public function isSellerMode(): bool
     {
         return true;
@@ -88,6 +107,7 @@ class Editor extends AdminEditor
                     'videos' => $this->pendingVideos,
                     'posters' => $this->pendingPosters,
                     'removed' => $this->removedMediaIds,
+                    'captions' => $this->captions,
                 ],
                 submit: $intent === 'submit',
             );
@@ -121,6 +141,6 @@ class Editor extends AdminEditor
     public function render()
     {
         return view('livewire.admin.properties.editor')
-            ->title($this->property ? 'Modifier '.$this->property->reference : 'Publier un bien');
+            ->title($this->property ? 'Modifier '.$this->property->reference : 'Publier mon logement à louer');
     }
 }

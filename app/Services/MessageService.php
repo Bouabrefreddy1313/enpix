@@ -68,7 +68,38 @@ class MessageService
         rescue(fn () => MessageSent::dispatch($message), report: true);
         $this->pushToRecipients($message);
 
+        $this->autoReplyWhenClosed($conversation, $sender);
+
         return $message;
+    }
+
+    /**
+     * Client qui écrit en dehors des horaires de l'agence : réponse automatique (une fois par 12 h et par
+     * discussion) « Nous sommes fermés, nous vous répondrons demain dès 8 h. »
+     */
+    private function autoReplyWhenClosed(Conversation $conversation, User $sender): void
+    {
+        if (! $conversation->belongsToClient($sender) || \App\Support\OpeningHours::isOpen()) {
+            return;
+        }
+
+        $recent = $conversation->messages()->where('is_automatic', true)->where('created_at', '>=', now()->subHours(12))->exists();
+        $agent = User::role(User::ROLE_ADMIN)->orderBy('id')->first();
+
+        if ($recent || ! $agent) {
+            return;
+        }
+
+        $reply = $conversation->messages()->create([
+            'sender_id' => $agent->id,
+            'body' => \App\Support\OpeningHours::closedMessage(),
+            'type' => MessageType::Texte,
+            'is_automatic' => true,
+        ]);
+
+        Conversation::query()->whereKey($conversation->id)->update(['last_message_at' => $reply->created_at]);
+        $reply->setRelation('conversation', $conversation)->setRelation('sender', $agent);
+        rescue(fn () => MessageSent::dispatch($reply), report: false);
     }
 
     public const MAX_PROPERTY_PHOTOS = 10;

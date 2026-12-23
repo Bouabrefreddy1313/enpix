@@ -117,7 +117,7 @@ class PropertyManagementTest extends TestCase
         $this->assertNotSame($property->id, $copy->id);
         $this->assertSame('Appartement original (copie)', $copy->title);
         $this->assertSame(PropertyStatus::Brouillon, $copy->status);
-        $this->assertNotSame($property->slug, $copy->slug);
+        $this->assertNotSame($property->url(), $copy->url()); // même slug possible : la référence rend l'adresse unique
         $this->assertNotSame($property->reference, $copy->reference);
         $this->assertCount(1, $copy->getMedia('cover'));
     }
@@ -137,9 +137,10 @@ class PropertyManagementTest extends TestCase
         $component = Livewire::actingAs($this->admin)->test(Editor::class)
             ->set('form.title', 'Villa 4 pièces à Bingerville')
             ->set('form.type', 'villa')
-            ->set('form.transaction', 'location')
+            ->set('form.rooms', 4)
             ->set('form.price', '400 000')
-            ->set('form.price_period', 'mois')
+            ->set('form.deposit_months', 2)
+            ->set('form.advance_months', 2)
             ->call('next')->assertHasNoErrors()->assertSet('step', 2)
             ->set('form.commune', 'Bingerville')
             ->set('form.quartier', 'Cité Eloka')
@@ -165,7 +166,9 @@ class PropertyManagementTest extends TestCase
         $this->assertSame(400000, $property->price);
         $this->assertSame(PropertyStatus::Publie, $property->status);
         $this->assertSame('IMM-0001', $property->reference);
-        $this->assertSame('villa-4-pieces-a-bingerville', $property->slug);
+        $this->assertSame('villa-4-pieces-bingerville-cite-eloka', $property->slug);
+        $this->assertSame(1600000, $property->entry_cost);       // 2 mois de caution + 2 mois d'avance
+        $this->assertStringEndsWith('/annonce/villa-4-pieces-bingerville-cite-eloka-imm-0001', $property->url());
         $this->assertSame(['parking', 'forage'], $property->features);
 
         $cover = $property->getFirstMedia('cover');
@@ -183,9 +186,8 @@ class PropertyManagementTest extends TestCase
         Livewire::actingAs($this->admin)->test(Editor::class)
             ->set('form.title', 'Appartement 3 pièces à Cocody')
             ->set('form.type', 'appartement')
-            ->set('form.transaction', 'location')
+            ->set('form.rooms', 3)
             ->set('form.price', '350 000')
-            ->set('form.price_period', 'mois')
             ->call('next')->assertHasNoErrors()
             ->set('form.commune', 'Cocody')
             ->set('form.quartier', 'Angré')
@@ -262,13 +264,13 @@ class PropertyManagementTest extends TestCase
     public function test_publishing_requires_at_least_one_photo(): void
     {
         Livewire::actingAs($this->admin)->test(Editor::class)
-            ->set('form.title', 'Terrain 500 m² à Songon')
-            ->set('form.type', 'terrain')
-            ->set('form.transaction', 'vente')
-            ->set('form.price', 15000000)
+            ->set('form.title', 'Maison basse 3 pièces à Songon')
+            ->set('form.type', 'maison_basse')
+            ->set('form.rooms', 3)
+            ->set('form.price', 120000)
             ->set('form.commune', 'Songon')
             ->set('form.quartier', 'Agban')
-            ->set('form.description', 'Terrain plat avec ACD dans un lotissement approuvé, idéal pour construire.')
+            ->set('form.description', 'Maison basse dans une cour calme, compteur individuel, proche du goudron.')
             ->call('save', 'publish')
             ->assertHasErrors('media')
             ->assertSet('step', 4);
@@ -279,13 +281,12 @@ class PropertyManagementTest extends TestCase
     public function test_draft_can_be_saved_without_photos_and_edited(): void
     {
         Livewire::actingAs($this->admin)->test(Editor::class)
-            ->set('form.title', 'Bureau 120 m² au Plateau')
-            ->set('form.type', 'bureau')
-            ->set('form.transaction', 'location')
+            ->set('form.title', 'Studio meublé au Plateau')
+            ->set('form.type', 'studio')
             ->set('form.price', 1200000)
             ->set('form.commune', 'Plateau')
             ->set('form.quartier', 'Plateau Centre')
-            ->set('form.description', 'Plateau de bureaux climatisé avec vue lagune et parking en sous-sol.')
+            ->set('form.description', 'Studio meublé climatisé avec vue lagune et parking en sous-sol.')
             ->call('save', 'draft')
             ->assertHasNoErrors();
 
@@ -294,13 +295,13 @@ class PropertyManagementTest extends TestCase
         $this->assertNull($property->published_at);
 
         Livewire::actingAs($this->admin)->test(Editor::class, ['property' => $property])
-            ->assertSet('form.title', 'Bureau 120 m² au Plateau')
+            ->assertSet('form.title', 'Studio meublé au Plateau')
             ->set('form.price', 1100000)
             ->call('save', 'keep')
             ->assertHasNoErrors();
 
         $this->assertSame(1100000, $property->fresh()->price);
-        $this->assertSame('bureau-120-m2-au-plateau', $property->fresh()->slug); // slug stable
+        $this->assertSame('studio-plateau-plateau-centre', $property->fresh()->slug); // slug stable (type et adresse inchangés)
     }
 
     public function test_existing_gallery_can_be_reordered_and_cleaned(): void

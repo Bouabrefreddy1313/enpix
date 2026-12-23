@@ -6,7 +6,7 @@
 <div class="space-y-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-2xl font-extrabold tracking-tight text-navy">Mes annonces</h1>
-        <x-button :href="route('seller.properties.create')" icon="plus">Publier un bien</x-button>
+        <x-button :href="route('seller.properties.create')" icon="plus">Publier mon logement à louer</x-button>
     </div>
 
     {{-- Onglets --}}
@@ -88,9 +88,9 @@
 
                     @can('close', $property)
                         <x-button variant="ghost" size="sm" icon="key"
-                            wire:click="close({{ $property->id }}, '{{ $property->transaction->value === 'vente' ? 'vendu' : 'loue' }}')"
-                            wire:confirm="Marquer ce bien comme {{ $property->transaction->value === 'vente' ? 'vendu' : 'loué' }} ? Il ne sera plus visible sur le site.">
-                            Marquer {{ $property->transaction->value === 'vente' ? 'vendu' : 'loué' }}
+                            wire:click="close({{ $property->id }}, 'loue')"
+                            wire:confirm="Marquer ce logement comme loué ? Il restera visible 60 jours avec la mention « loué », puis sera retiré.">
+                            Marquer loué
                         </x-button>
                     @endcan
 
@@ -110,8 +110,8 @@
         @empty
             <div class="rounded-2xl bg-card shadow-sm ring-1 ring-line/60">
                 <x-empty-state icon="home-modern" title="Aucune annonce ici"
-                    description="Publiez un bien : notre équipe le vérifie puis le met en ligne.">
-                    <x-button :href="route('seller.properties.create')" icon="plus">Publier un bien</x-button>
+                    description="Publiez votre logement à louer : notre équipe le vérifie puis le met en ligne.">
+                    <x-button :href="route('seller.properties.create')" icon="plus">Publier mon logement à louer</x-button>
                 </x-empty-state>
             </div>
         @endforelse

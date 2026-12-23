@@ -32,7 +32,10 @@ class PropertyShowTest extends TestCase
     {
         $property = Property::factory()->create([
             'title' => 'Villa 5 pièces à Riviera Golf',
-            'commune' => 'Riviera',
+            'type' => 'villa',
+            'rooms' => 5,
+            'price' => 1500000,
+            'commune' => 'Cocody',
             'quartier' => 'Riviera Golf',
             'latitude' => 5.37,
             'longitude' => -3.95,
@@ -58,11 +61,29 @@ class PropertyShowTest extends TestCase
             ->assertSee('Caractéristiques')
             ->assertSee('openstreetmap.org/export/embed.html', false)
             // Open Graph : titre, prix et image JPEG 1200×630
-            ->assertSee('<meta property="og:title" content="Villa 5 pièces à Riviera Golf', false)
-            ->assertSee('-og.jpg', false)
+            ->assertSee('<title>Villa 5 pièces à louer Cocody – 1 500 000 FCFA | EnPix</title>', false)
+            ->assertSee('<meta property="og:title" content="Villa 5 pièces à louer Cocody', false)
+            ->assertSee('/partage/'.strtolower($property->reference).'.jpg', false) // image de partage 1080 × 1080
             ->assertSee('<link rel="canonical" href="'.route('properties.show', $property).'">', false)
+            ->assertSee('<html lang="fr-CI"', false)
             ->assertSee('"@type":"RealEstateListing"', false)
-            ->assertSee('"priceCurrency":"XOF"', false);
+            ->assertSee('"@type":"SingleFamilyResidence"', false)
+            ->assertSee('"priceCurrency":"XOF"', false)
+            ->assertSee('"businessFunction":"http://purl.org/goodrelations/v1#LeaseOut"', false)
+            ->assertSee('"availability":"https://schema.org/InStock"', false)
+            ->assertSee('"@type":"BreadcrumbList"', false)
+            // Maillage interne : commune, type, type + pièces
+            ->assertSee('href="'.url('/location/cocody').'"', false)
+            ->assertSee('href="'.url('/location/cocody/villa-5-pieces').'"', false);
+
+        $this->assertStringStartsWith(url('/annonce/villa-5-pieces-cocody-riviera-golf-imm-'), route('properties.show', $property));
+
+        // Chaque bloc JSON-LD est du JSON valide
+        preg_match_all('#<script type="application/ld\+json">(.*?)</script>#s', $response->getContent(), $m);
+        $this->assertNotEmpty($m[1]);
+        foreach ($m[1] as $json) {
+            $this->assertIsArray(json_decode($json, true), 'JSON-LD invalide : '.$json);
+        }
 
         // Mode immersif : en-tête et barre d'onglets masqués sur mobile (attribut lu par le CSS)
         $response->assertSee('data-immersive', false);
@@ -72,36 +93,82 @@ class PropertyShowTest extends TestCase
     {
         $draft = Property::factory()->draft()->create();
 
-        $this->get(route('properties.show', $draft))->assertNotFound();
+        // Jamais publiée : 410 (et jamais de 404)
+        $this->get(route('properties.show', $draft))->assertStatus(410);
 
         $admin = User::factory()->create()->assignRole(User::ROLE_ADMIN);
         $this->actingAs($admin)->get(route('properties.show', $draft))->assertOk()->assertSee('aperçu visible uniquement');
     }
 
-    public function test_only_published_properties_are_public(): void
+    public function test_unpublished_listings_are_gone_or_redirected_never_404(): void
     {
-        // Seules les annonces publiées sont visibles (règle des vendeurs : validation par l'admin)
-        foreach ([PropertyStatus::Vendu, PropertyStatus::Loue, PropertyStatus::EnAttente, PropertyStatus::Refuse, PropertyStatus::ACorriger, PropertyStatus::Brouillon] as $status) {
-            $property = Property::factory()->create(['status' => $status]);
-            $this->get(route('properties.show', $property))->assertNotFound();
+        // Jamais publiées : 410 Gone
+        foreach ([PropertyStatus::EnAttente, PropertyStatus::Refuse, PropertyStatus::ACorriger, PropertyStatus::Brouillon] as $status) {
+            $property = Property::factory()->create(['status' => $status, 'published_at' => null]);
+            $this->get(route('properties.show', $property))->assertStatus(410);
         }
 
+        // Déjà publiée puis archivée ou supprimée : 301 vers la page commune / type
+        $archived = Property::factory()->archived()->create(['commune' => 'Cocody', 'type' => 'appartement', 'published_at' => now()->subMonth()]);
+        $this->get(route('properties.show', $archived))->assertStatus(301)->assertRedirect(url('/location/cocody/appartement'));
+
+        $deleted = Property::factory()->create(['commune' => 'Marcory', 'type' => 'studio']);
+        $url = route('properties.show', $deleted);
+        $deleted->delete();
+        $this->get($url)->assertStatus(301)->assertRedirect(url('/location/marcory/studio'));
+
+        // Adresse inconnue : 301 vers /location
+        $this->get('/annonce/rien-du-tout')->assertStatus(301)->assertRedirect(url('/location'));
+
         $this->get(route('properties.show', $this->property()))->assertOk();
+    }
+
+    public function test_rented_listing_stays_online_60_days_then_redirects(): void
+    {
+        $rented = $this->property(['status' => PropertyStatus::Loue]);
+        $this->assertNotNull($rented->fresh()->rented_at);
+
+        $this->get(route('properties.show', $rented))
+            ->assertOk()
+            ->assertSee('Ce logement a été loué')
+            ->assertSee('<meta name="robots" content="noindex, follow"', false)
+            ->assertSee('"availability":"https://schema.org/SoldOut"', false)
+            ->assertSeeLivewire(\App\Livewire\Property\SimilarProperties::class);
+
+        // Hors du sitemap
+        $this->get('/sitemaps/annonces.xml')->assertOk()->assertDontSee(route('properties.show', $rented));
+
+        // Au-delà de 60 jours : 301 vers la page commune / type
+        $rented->forceFill(['rented_at' => now()->subDays(61)])->saveQuietly();
+        $this->get(route('properties.show', $rented))->assertStatus(301)->assertRedirect(url('/location/cocody/villa'));
+    }
+
+    public function test_slug_change_redirects_old_url(): void
+    {
+        $property = $this->property();
+        $old = route('properties.show', $property);
+
+        $property->update(['quartier' => 'Angré']);
+        $new = route('properties.show', $property->fresh());
+
+        $this->assertNotSame($old, $new);
+        $this->get($old)->assertStatus(301)->assertRedirect($new);
+        $this->assertDatabaseHas('redirects', ['from_path' => parse_url($old, PHP_URL_PATH), 'status_code' => 301]);
     }
 
     public function test_similar_properties_are_listed(): void
     {
         $property = $this->property();
-        Property::factory()->create(['title' => 'Appartement voisin Riviera', 'commune' => 'Riviera']);
-        Property::factory()->create(['title' => 'Bien sans rapport', 'commune' => 'Yopougon', 'type' => $property->type === \App\Enums\PropertyType::Studio ? 'bureau' : 'studio']);
+        Property::factory()->create(['title' => 'Appartement voisin Riviera', 'commune' => 'Cocody']);
+        Property::factory()->create(['title' => 'Logement sans rapport', 'commune' => 'Yopougon', 'type' => 'studio']);
 
         // Section chargée en différé à l'approche du bas de page
         $this->get(route('properties.show', $property))->assertSeeLivewire(\App\Livewire\Property\SimilarProperties::class);
 
         Livewire::test(\App\Livewire\Property\SimilarProperties::class, ['property' => $property])
-            ->assertSee('Biens similaires')
+            ->assertSee('Logements similaires')
             ->assertSee('Appartement voisin Riviera')
-            ->assertDontSee('Bien sans rapport');
+            ->assertDontSee('Logement sans rapport');
     }
 
     /* ------------------------------- Vues ------------------------------- */

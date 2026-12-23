@@ -31,7 +31,7 @@ class PublicPagesTest extends TestCase
 
     public function test_home_page_shows_featured_recent_and_communes(): void
     {
-        Property::factory()->featured()->create(['title' => 'Villa vedette Riviera Golf', 'commune' => 'Riviera']);
+        Property::factory()->featured()->create(['title' => 'Villa vedette Riviera Golf', 'commune' => 'Cocody']);
         Property::factory()->create(['title' => 'Studio récent à Marcory', 'commune' => 'Marcory', 'is_featured' => false]);
         Property::factory()->draft()->create(['title' => 'Brouillon invisible']);
 
@@ -41,19 +41,17 @@ class PublicPagesTest extends TestCase
             ->assertSee('Studio récent à Marcory')
             ->assertSee('wa.me/', false)
             ->assertDontSee('Brouillon invisible')
-            // "À la une" et "Par commune" sont chargés en différé (squelettes dans la page initiale)
-            ->assertSeeLivewire(\App\Livewire\Home\FeaturedCarousel::class)
-            ->assertSeeLivewire(\App\Livewire\Home\CommuneGrid::class);
+            // « Par commune » et les recherches populaires sont rendus côté serveur (liens SEO)
+            ->assertSee('Location par commune')
+            ->assertSee('href="'.url('/location/marcory').'"', false)
+            ->assertSee('Recherches populaires')
+            // « À la une » reste chargé en différé
+            ->assertSeeLivewire(\App\Livewire\Home\FeaturedCarousel::class);
 
         \Livewire\Livewire::test(\App\Livewire\Home\FeaturedCarousel::class)
             ->assertSee('À la une')
             ->assertSee('Villa vedette Riviera Golf')
             ->assertDontSee('Studio récent à Marcory');
-
-        \Livewire\Livewire::test(\App\Livewire\Home\CommuneGrid::class)
-            ->assertSee('Par commune')
-            ->assertSee('Riviera')
-            ->assertSee('Marcory');
     }
 
     public function test_cards_are_loaded_without_n_plus_one(): void
@@ -77,63 +75,92 @@ class PublicPagesTest extends TestCase
 
     public function test_search_filters_are_applied_and_synced_with_url(): void
     {
-        Property::factory()->forRent()->create(['title' => 'Appartement Cocody', 'type' => 'appartement', 'commune' => 'Cocody', 'price' => 300000, 'bedrooms' => 2]);
-        Property::factory()->forRent()->create(['title' => 'Villa Cocody chère', 'type' => 'villa', 'commune' => 'Cocody', 'price' => 2000000, 'bedrooms' => 5]);
-        Property::factory()->forSale()->create(['title' => 'Terrain Songon', 'type' => 'terrain', 'commune' => 'Songon', 'price' => 15000000, 'bedrooms' => 0]);
+        Property::factory()->create(['title' => 'Appartement Cocody', 'type' => 'appartement', 'rooms' => 3, 'commune' => 'Cocody', 'price' => 300000, 'parking' => true]);
+        Property::factory()->create(['title' => 'Villa Cocody chère', 'type' => 'villa', 'rooms' => 5, 'commune' => 'Cocody', 'price' => 2000000, 'parking' => false]);
+        Property::factory()->create(['title' => 'Studio Songon', 'type' => 'studio', 'commune' => 'Songon', 'price' => 60000]);
 
-        $component = Livewire::withQueryParams(['transaction' => 'location', 'commune' => 'Cocody', 'prix_max' => '500000'])
-            ->test(Search::class)
-            ->assertSet('commune', 'Cocody')
+        // Commune dans le chemin (/location/cocody), budget en paramètre (?loyer_max=)
+        $component = Livewire::withQueryParams(['loyer_max' => '500000'])
+            ->test(Search::class, ['first' => 'cocody'])
             ->assertSee('Appartement Cocody')
             ->assertDontSee('Villa Cocody chère')
-            ->assertDontSee('Terrain Songon')
-            ->assertSee('bien trouvé');
+            ->assertDontSee('Studio Songon')
+            ->assertSee('logement à louer');
 
         $this->assertSame(1, $component->instance()->total);
 
         $component
             ->call('removeFilter', 'maxPrice')
             ->assertSee('Villa Cocody chère')
-            ->set('bedrooms', '4')                 // 4 = "4 et plus"
-            ->assertSee('Villa Cocody chère')
-            ->assertDontSee('Appartement Cocody')
-            ->set('bedrooms', '2')                 // exact
+            ->set('parking', true)
             ->assertSee('Appartement Cocody')
             ->assertDontSee('Villa Cocody chère');
+
+        // Type + pièces dans le chemin : /location/cocody/villa-5-pieces
+        Livewire::withQueryParams([])->test(Search::class, ['first' => 'cocody', 'second' => 'villa-5-pieces'])
+            ->assertSee('Villa Cocody chère')
+            ->assertDontSee('Appartement Cocody');
+
+        // Choisir une commune dans les filtres change de page
+        Livewire::withQueryParams([])->test(Search::class)->set('communeChoice', 'songon')->assertRedirect(url('/location/songon'));
     }
 
     public function test_invalid_url_values_are_ignored(): void
     {
-        Property::factory()->create(['title' => 'Bien visible']);
+        Property::factory()->create(['title' => 'Logement visible']);
 
-        Livewire::withQueryParams(['type' => 'chateau', 'commune' => "Cocody' OR 1=1", 'chambres' => '99', 'tri' => 'hack'])
+        Livewire::withQueryParams(['loyer_max' => "1 OR 1=1", 'entree_max' => 'abc', 'tri' => 'hack'])
             ->test(Search::class)
             ->assertOk()
-            ->assertSee('Bien visible');
+            ->assertSee('Logement visible');
     }
 
-    public function test_infinite_scroll_loads_more_results(): void
+    public function test_landing_pages_are_server_rendered_with_seo_content(): void
+    {
+        Property::factory()->count(3)->create(['commune' => 'Cocody', 'type' => 'appartement', 'rooms' => 3, 'price' => 250000]);
+
+        $this->get('/location/cocody/appartement-3-pieces')
+            ->assertOk()
+            ->assertSee('<h1', false)
+            ->assertSee('Appartements 3 pièces à louer à Cocody')
+            ->assertSee('Questions fréquentes')
+            ->assertSee('<link rel="canonical" href="'.url('/location/cocody/appartement-3-pieces').'"', false)
+            ->assertSee('<meta name="robots" content="index, follow', false)
+            ->assertSee('"@type":"FAQPage"', false)
+            ->assertSee('"@type":"BreadcrumbList"', false);
+
+        // Moins de 3 annonces et pas de texte rédigé : noindex, follow
+        $this->get('/location/yopougon/studio')->assertOk()->assertSee('<meta name="robots" content="noindex, follow"', false);
+
+        // Adresse inconnue : 301 vers la page la plus proche
+        $this->get('/location/cocody/quartier-inconnu')->assertRedirect(url('/location/cocody'))->assertStatus(301);
+        $this->get('/location/inconnu')->assertRedirect(url('/location'))->assertStatus(301);
+    }
+
+    public function test_infinite_scroll_has_real_pagination_links(): void
     {
         Property::factory()->count(Search::PAGE_SIZE + 5)->create();
 
+        $this->get('/location')->assertOk()->assertSee('href="'.url('/location?page=2').'"', false);
+        $this->get('/location?page=2')->assertOk()
+            ->assertSee('<link rel="canonical" href="'.url('/location?page=2').'"', false)
+            ->assertSee('– Page 2', false);
+
         Livewire::test(Search::class)
-            ->assertSet('perPage', Search::PAGE_SIZE)
-            ->assertSee('Afficher plus')
+            ->assertSet('extraPages', 0)
             ->call('loadMore')
-            ->assertSet('perPage', Search::PAGE_SIZE * 2)
-            ->assertDontSee('Afficher plus')
+            ->assertSet('extraPages', 1)
             ->call('loadMore')
-            ->assertSet('perPage', Search::PAGE_SIZE * 2) // rien de plus à charger
-            ->set('type', 'villa')
-            ->assertSet('perPage', Search::PAGE_SIZE);   // un nouveau filtre repart du début
+            ->assertSet('extraPages', 1)            // rien de plus à charger
+            ->set('furnished', true)
+            ->assertSet('extraPages', 0);           // un nouveau filtre repart du début
     }
 
     public function test_empty_state_is_shown(): void
     {
-        Livewire::withQueryParams(['commune' => 'Plateau'])
-            ->test(Search::class)
-            ->assertSee('Aucun bien ne correspond')
-            ->assertSee('Réinitialiser les filtres');
+        Livewire::test(Search::class, ['first' => 'plateau'])
+            ->assertSee('Aucun logement disponible')
+            ->assertSee('Nous écrire');
     }
 
     /* ----------------------------- Favoris ----------------------------- */

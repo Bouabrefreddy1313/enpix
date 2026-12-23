@@ -21,7 +21,7 @@
 {{-- Footer --}}
 <x-slot:footer>
 <x-mail::footer>
-© {{ date('Y') }} {{ config('app.name') }} · Immobilier à Abidjan, Côte d'Ivoire.<br>
+© {{ date('Y') }} {{ config('app.name') }} · Location de logements à Abidjan, Côte d'Ivoire.<br>
 Vous recevez cet e-mail car une action a été effectuée sur votre compte {{ config('app.name') }}.
 </x-mail::footer>
 </x-slot:footer>

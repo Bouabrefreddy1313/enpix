@@ -122,7 +122,7 @@
                 </div>
                 <div class="space-y-4 p-4 sm:p-5">
                     <div>
-                        <p class="font-mono text-xs text-muted">{{ $p->reference }} · {{ $p->type->label() }} · {{ $p->transaction->label() }}</p>
+                        <p class="font-mono text-xs text-muted">{{ $p->reference }} · {{ trim($p->type->label().' '.($p->roomsLabel() ?? '')) }}</p>
                         <h3 class="text-xl font-extrabold text-navy">{{ $p->title }}</h3>
                         <p class="text-lg font-bold text-primary">{{ $p->formatted_price }}</p>
                         <p class="text-sm text-muted">{{ $p->location }}{{ $p->address ? ' · '.$p->address : '' }}</p>

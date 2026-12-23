@@ -24,7 +24,7 @@ use Livewire\WithFileUploads;
 #[Title('Mon profil')]
 class Profile extends Component
 {
-    use WithFileUploads;
+    use \App\Livewire\Concerns\HandlesFavorites, WithFileUploads;
 
     public string $name = '';
 
@@ -53,11 +53,20 @@ class Profile extends Component
     /** @var list<string> communes surveillées */
     public array $alertCommunes = [];
 
-    /** '' = location et vente */
-    public string $alertTransaction = '';
-
-    /** Confirmation de la suppression du compte. */
+    /** Confirmation de la suppression du compte (mot de passe, ou « SUPPRIMER » pour un compte sans mot de passe). */
     public string $deletePassword = '';
+
+    /** Changement de numéro vérifié par code : '' | 'code'. */
+    public string $phoneStep = '';
+
+    public string $newPhone = '';
+
+    public string $phoneCode = '';
+
+    /** Mot de passe facultatif (comptes créés par code) ou nouveau mot de passe. */
+    public string $newPassword = '';
+
+    public string $newPassword_confirmation = '';
 
     public function mount(): void
     {
@@ -70,7 +79,6 @@ class Profile extends Component
             'notifyFollowed' => (bool) $prefs['followed'],
             'notifyZones' => (bool) $prefs['zones'],
             'alertCommunes' => array_values((array) $prefs['communes']),
-            'alertTransaction' => (string) $prefs['transaction'],
         ]);
 
         if ($profile = $user->sellerProfile) {
@@ -89,6 +97,12 @@ class Profile extends Component
         ]);
     }
 
+    #[Computed]
+    public function recentlyViewed(): Collection
+    {
+        return app(\App\Services\RecentlyViewed::class)->properties(auth()->user(), null, 10);
+    }
+
     /* ======================== Informations ======================== */
 
     public function save(): void
@@ -96,9 +110,13 @@ class Profile extends Component
         $user = auth()->user();
         $this->authorize('update', $user);
 
+        // Connexion par code activée : le numéro se change avec vérification (requestPhoneCode / confirmPhone) ;
+        // sinon il se modifie directement ici
+        $otp = (bool) config('otp.enabled');
+
         $data = $this->validate([
             'name' => ['required', 'string', 'min:2', 'max:120'],
-            'phone' => ['required', 'string', 'max:30', function (string $attribute, mixed $value, Closure $fail) use ($user) {
+            'phone' => $otp ? ['nullable'] : ['required', 'string', 'max:30', function (string $attribute, mixed $value, Closure $fail) use ($user) {
                 $phone = PhoneNumber::normalize((string) $value);
                 if ($phone === null) {
                     $fail('Numéro invalide : 10 chiffres, par exemple 07 08 12 34 56.');
@@ -106,14 +124,17 @@ class Profile extends Component
                     $fail('Ce numéro est déjà associé à un autre compte.');
                 }
             }],
-            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', Rule::unique(User::class)->ignore($user->id)],
+            'email' => [$user->has_password ? 'required' : 'nullable', 'string', 'lowercase', 'email', 'max:255', Rule::unique(User::class)->ignore($user->id)],
         ], [], ['name' => 'nom', 'phone' => 'téléphone', 'email' => 'e-mail']);
 
         $user->fill([
             'name' => trim($data['name']),
-            'phone' => PhoneNumber::normalize($data['phone']),
-            'email' => $data['email'],
+            'email' => filled($data['email']) ? $data['email'] : null,
         ]);
+
+        if (! $otp) {
+            $user->phone = PhoneNumber::normalize($data['phone']);
+        }
 
         if ($user->isDirty('email')) {
             $user->email_verified_at = null;
@@ -123,6 +144,95 @@ class Profile extends Component
         $this->phone = PhoneNumber::national($user->phone);
 
         $this->dispatch('toast', message: 'Vos informations ont été enregistrées.');
+    }
+
+    /* ======================== Numéro (vérifié par code) ======================== */
+
+    public function startPhoneChange(): void
+    {
+        $this->reset('newPhone', 'phoneCode');
+        $this->phoneStep = 'new';
+        $this->resetErrorBag();
+    }
+
+    public function cancelPhoneChange(): void
+    {
+        $this->reset('phoneStep', 'newPhone', 'phoneCode');
+        $this->resetErrorBag();
+    }
+
+    /** Envoie un code au NOUVEAU numéro (même limites que la connexion). */
+    public function requestPhoneCode(\App\Services\Otp\OtpService $otp): void
+    {
+        abort_unless(config('otp.enabled'), 404);
+
+        $user = auth()->user();
+        $this->authorize('update', $user);
+
+        $phone = PhoneNumber::normalize($this->newPhone, mobileOnly: true);
+
+        if ($phone === null) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['newPhone' => 'Numéro invalide : 10 chiffres commençant par 01, 05 ou 07.']);
+        }
+        if ($phone === $user->phone) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['newPhone' => 'C\'est déjà votre numéro.']);
+        }
+        if (User::query()->where('phone', $phone)->whereKeyNot($user->id)->exists()) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['newPhone' => 'Ce numéro est déjà associé à un autre compte.']);
+        }
+
+        try {
+            $otp->request($phone, 'sms', request()->ip(), \App\Services\Otp\OtpService::VERIFY_PHONE, $user);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['newPhone' => $e->errors()['phone'][0] ?? 'Envoi impossible.']);
+        }
+
+        $this->phoneStep = 'code';
+        $this->phoneCode = '';
+    }
+
+    public function confirmPhone(\App\Services\Otp\OtpService $otp): void
+    {
+        $user = auth()->user();
+        $this->authorize('update', $user);
+
+        $phone = PhoneNumber::normalize($this->newPhone, mobileOnly: true);
+
+        try {
+            $otp->verify((string) $phone, preg_replace('/\D/', '', $this->phoneCode), \App\Services\Otp\OtpService::VERIFY_PHONE, $user);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->phoneCode = '';
+            throw \Illuminate\Validation\ValidationException::withMessages(['phoneCode' => $e->errors()['code'][0] ?? 'Code incorrect.']);
+        }
+
+        if (User::query()->where('phone', $phone)->whereKeyNot($user->id)->exists()) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['newPhone' => 'Ce numéro est déjà associé à un autre compte.']);
+        }
+
+        $user->forceFill(['phone' => $phone, 'phone_verified_at' => now()])->save();
+        $this->phone = PhoneNumber::national($phone);
+        $this->cancelPhoneChange();
+
+        $this->dispatch('toast', message: 'Votre numéro a été vérifié et enregistré.', type: 'success');
+    }
+
+    /* ======================== Mot de passe (facultatif) ======================== */
+
+    /** Compte créé par code : définir un mot de passe (connexion classique possible ensuite). */
+    public function setPassword(): void
+    {
+        $user = auth()->user();
+        $this->authorize('update', $user);
+        abort_if($user->has_password, 403);
+
+        $this->validate([
+            'newPassword' => ['required', 'string', 'max:255', \Illuminate\Validation\Rules\Password::defaults(), 'confirmed'],
+        ], ['newPassword.confirmed' => 'Les mots de passe ne correspondent pas.'], ['newPassword' => 'mot de passe']);
+
+        $user->forceFill(['password' => $this->newPassword, 'has_password' => true])->save();
+        $this->reset('newPassword', 'newPassword_confirmation');
+
+        $this->dispatch('toast', message: 'Mot de passe enregistré : vous pouvez aussi vous connecter avec lui.', type: 'success');
     }
 
     /* ======================== Avatar ======================== */
@@ -185,7 +295,7 @@ class Profile extends Component
     /** Enregistrement automatique à chaque changement de préférence. */
     public function updated(string $name): void
     {
-        if (in_array($name, ['notifyMessages', 'notifyFollowed', 'notifyZones', 'alertTransaction'], true) || str_starts_with($name, 'alertCommunes')) {
+        if (in_array($name, ['notifyMessages', 'notifyFollowed', 'notifyZones'], true) || str_starts_with($name, 'alertCommunes')) {
             $this->savePreferences();
         }
     }
@@ -198,7 +308,6 @@ class Profile extends Component
             'notifyZones' => ['boolean'],
             'alertCommunes' => ['array', 'max:15'],
             'alertCommunes.*' => ['string', \Illuminate\Validation\Rule::in(config('immo.communes'))],
-            'alertTransaction' => ['nullable', \Illuminate\Validation\Rule::in(['', 'location', 'vente'])],
         ], [], ['alertCommunes' => 'zones', 'alertCommunes.*' => 'zone']);
 
         auth()->user()->forceFill(['notification_preferences' => [
@@ -206,7 +315,6 @@ class Profile extends Component
             'followed' => $data['notifyFollowed'],
             'zones' => $data['notifyZones'],
             'communes' => array_values(array_unique($data['alertCommunes'])),
-            'transaction' => $data['alertTransaction'] ?: null,
         ]])->save();
 
         $this->dispatch('toast', message: 'Préférences de notification enregistrées.');
@@ -233,7 +341,7 @@ class Profile extends Component
         $listings = Property::query()->published()
             ->whereIn('user_id', $follows->pluck('seller_id'))
             ->latest('published_at')
-            ->get(['id', 'user_id', 'title', 'slug', 'commune', 'price', 'price_period', 'transaction'])
+            ->get(['id', 'user_id', 'title', 'slug', 'reference', 'type', 'rooms', 'commune', 'price', 'nightly_price', 'lease_duration'])
             ->groupBy('user_id');
 
         return $follows->map(fn ($follow) => [
@@ -289,11 +397,18 @@ class Profile extends Component
         $user = auth()->user();
         $this->authorize('delete', $user);
 
-        $this->validate(
-            ['deletePassword' => ['required', 'string', 'current_password']],
-            ['deletePassword.current_password' => 'Mot de passe incorrect.'],
-            ['deletePassword' => 'mot de passe'],
-        );
+        // Compte sans mot de passe (créé par code) : confirmation en tapant SUPPRIMER
+        $user->has_password
+            ? $this->validate(
+                ['deletePassword' => ['required', 'string', 'current_password']],
+                ['deletePassword.current_password' => 'Mot de passe incorrect.'],
+                ['deletePassword' => 'mot de passe'],
+            )
+            : $this->validate(
+                ['deletePassword' => ['required', 'in:SUPPRIMER,supprimer']],
+                ['deletePassword.in' => 'Tapez SUPPRIMER pour confirmer.'],
+                ['deletePassword' => 'confirmation'],
+            );
 
         Auth::logout();
         $account->delete($user);

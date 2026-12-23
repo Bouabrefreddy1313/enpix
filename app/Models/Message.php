@@ -26,6 +26,7 @@ class Message extends Model implements HasMedia
         'body',
         'type',
         'read_at',
+        'is_automatic',
     ];
 
     protected $attributes = [
@@ -38,6 +39,7 @@ class Message extends Model implements HasMedia
     protected function casts(): array
     {
         return [
+            'is_automatic' => 'boolean',
             'type' => MessageType::class,
             'read_at' => 'datetime',
         ];

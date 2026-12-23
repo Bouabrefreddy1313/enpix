@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr" class="bg-page">
+<html lang="fr-CI" class="bg-page">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">

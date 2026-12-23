@@ -164,7 +164,7 @@ class PwaTest extends TestCase
     {
         Notification::fake();
 
-        $favorite = Property::factory()->create(['commune' => 'Cocody', 'type' => 'villa', 'transaction' => 'location']);
+        $favorite = Property::factory()->create(['commune' => 'Cocody', 'type' => 'villa']);
         $interested = User::factory()->create()->assignRole(User::ROLE_CLIENT);
         $interested->favorites()->attach($favorite);
         $this->subscribe($interested);
@@ -173,7 +173,7 @@ class PwaTest extends TestCase
         $notInterested->favorites()->attach(Property::factory()->create(['commune' => 'Yopougon', 'type' => 'studio']));
         $this->subscribe($notInterested);
 
-        $draft = Property::factory()->draft()->create(['commune' => 'Cocody', 'type' => 'villa', 'transaction' => 'location', 'price_period' => 'mois']);
+        $draft = Property::factory()->draft()->create(['commune' => 'Cocody', 'type' => 'villa']);
         $draft->update(['status' => 'publie']); // première publication → job (exécuté en sync dans les tests)
 
         Notification::assertSentTo($interested, MatchingPropertyPublished::class, fn ($n) => $n->property->is($draft));

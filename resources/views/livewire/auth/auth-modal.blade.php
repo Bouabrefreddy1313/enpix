@@ -7,7 +7,7 @@
         'chat' => 'Connectez-vous pour discuter de ce bien avec nous.',
         'favorite' => 'Connectez-vous pour enregistrer ce bien dans vos favoris.',
         'messages' => 'Connectez-vous pour retrouver vos conversations.',
-        default => 'Connectez-vous pour discuter avec nous sur vos biens favoris.',
+        default => 'Connectez-vous pour discuter avec nous sur vos logements favoris.',
     };
 @endphp
 
@@ -27,7 +27,7 @@
             </div>
         @else
             <div
-                x-data="{ tab: $wire.entangle('tab') }"
+                x-data="{ tab: $wire.entangle('tab'), method: @js(config('otp.enabled') ? 'otp' : 'password') }"
                 x-on:auth-failed.window="$el.classList.remove('animate-shake'); void $el.offsetWidth; $el.classList.add('animate-shake')"
                 class="space-y-5 pb-4"
             >
@@ -36,6 +36,16 @@
                     <p class="text-sm text-muted" x-text="tab === 'login' ? @js($subtitle) : 'Gratuit, en moins d\'une minute.'">{{ $subtitle }}</p>
                 </div>
 
+                @if (config('otp.enabled'))
+                    <x-auth.method-tabs />
+
+                    {{-- Code par SMS / WhatsApp : connexion ET création de compte au même endroit --}}
+                    <div x-show="method === 'otp'">
+                        <livewire:auth.otp-login mode="modal" :action="$action" :property-id="$propertyId" :key="'otp-'.$action.'-'.$propertyId" />
+                    </div>
+                @endif
+
+                <div x-show="method === 'password'" x-cloak class="space-y-5">
                 {{-- Onglets avec indicateur bleu qui glisse --}}
                 <div class="relative grid grid-cols-2 rounded-xl bg-page p-1" role="tablist" aria-label="Connexion ou inscription"
                     x-on:keydown.right.prevent="tab = 'register'; $nextTick(() => $refs.registerTab.focus())"
@@ -73,6 +83,7 @@
                         'ids' => 'modal-register',
                         'cta' => $action === 'chat' ? 'Créer mon compte et discuter' : 'Créer mon compte',
                     ])
+                </div>
                 </div>
             </div>
         @endif

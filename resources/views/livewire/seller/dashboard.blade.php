@@ -131,7 +131,7 @@
         <div class="rounded-2xl bg-card shadow-sm ring-1 ring-line/60">
             <x-empty-state icon="home-modern" title="Publiez votre premier bien"
                 description="Remplissez le formulaire en quelques étapes : notre équipe vérifie l'annonce puis la met en ligne.">
-                <x-button :href="route('seller.properties.create')" icon="plus">Publier un bien</x-button>
+                <x-button :href="route('seller.properties.create')" icon="plus">Publier mon logement à louer</x-button>
             </x-empty-state>
         </div>
     @endif

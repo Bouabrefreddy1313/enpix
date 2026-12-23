@@ -24,7 +24,7 @@ Route::view('/conditions', 'legal.page', [
             "Vous êtes responsable de l'activité de votre compte. Signalez-nous sans délai toute utilisation non autorisée.",
         ]],
         ['Annonces', [
-            "Les annonces sont publiées par notre agence. Nous faisons le maximum pour qu'elles soient exactes et à jour, mais les prix, disponibilités et caractéristiques peuvent évoluer : seuls les documents signés lors de la transaction font foi.",
+            "Les annonces sont publiées par notre agence. Nous faisons le maximum pour qu'elles soient exactes et à jour, mais les prix, disponibilités et caractéristiques peuvent évoluer : seuls le bail et les documents signés font foi.",
         ]],
         ['Messagerie', [
             "La messagerie sert à échanger avec l'agence au sujet des biens. Tout message injurieux, frauduleux ou sans rapport avec l'objet du service peut entraîner la suspension du compte.",

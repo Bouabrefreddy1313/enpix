@@ -2,8 +2,10 @@
 
 namespace App\Livewire\Pages;
 
-use App\Enums\PropertyType;
-use App\Enums\TransactionType;
+use App\Enums\PropertyStatus;
+use App\Models\Guide;
+use App\Services\Seo\LandingPage;
+use App\Services\Seo\SeoService;
 use App\Livewire\Concerns\HandlesFavorites;
 use App\Models\Conversation;
 use App\Models\Property;
@@ -16,7 +18,7 @@ use Livewire\Attributes\Layout;
 use Livewire\Component;
 
 /**
- * Fiche détaillée d'une annonce : /annonces/{slug}
+ * Fiche détaillée d'une annonce : /annonce/{slug}-{référence}
  */
 #[Layout('layouts::app-mobile')]
 class PropertyShow extends Component
@@ -27,9 +29,12 @@ class PropertyShow extends Component
 
     public function mount(Property $property): void
     {
-        // Seules les annonces publiées sont publiques ; l'admin et le vendeur propriétaire voient un aperçu
-        abort_unless($property->isPubliclyVisible() || auth()->user()?->isAdmin() || $property->isOwnedBy(auth()->user()), 404);
+        // Visibilité (publiée, louée < 60 jours, aperçu propriétaire / admin) : EnsureListingAvailable (301 / 410)
 
+        // « Vus récemment » (compte connecté ; l'historique d'un invité est gardé par le navigateur)
+        if (auth()->check() && $property->isPubliclyVisible()) {
+            app(\App\Services\RecentlyViewed::class)->record(auth()->user(), $property);
+        }
         $this->property = $property;
 
         // Le compteur de vues est mis à jour par TrackVisit::terminate(), après l'envoi de la page
@@ -51,12 +56,18 @@ class PropertyShow extends Component
             ->orderBy('order_column')
             ->get();
 
-        return $media->map(function ($m, $i) {
+        $p = $this->property;
+        $kind = trim($p->type->label().' '.($p->roomsLabel() ?? ''));
+        $photo = 0;
+
+        return $media->map(function ($m) use ($p, $kind, &$photo) {
             if ($m->collection_name === 'videos') {
                 $poster = $m->hasGeneratedConversion('poster') ? \App\Support\MediaUrl::conversion($m, 'poster') : null;
 
-                return ['type' => 'video', 'thumb' => $poster, 'srcset' => '', 'src' => \App\Support\MediaUrl::video($m), 'poster' => $poster, 'alt' => 'Vidéo — '.$this->property->title];
+                return ['type' => 'video', 'thumb' => $poster, 'srcset' => '', 'src' => \App\Support\MediaUrl::video($m), 'poster' => $poster, 'alt' => 'Vidéo — '.$p->title, 'caption' => null];
             }
+
+            $caption = ($c = $m->getCustomProperty('caption')) ? (config('location.photo_captions')[$c] ?? $c) : null;
 
             return [
                 'type' => 'image',
@@ -64,7 +75,11 @@ class PropertyShow extends Component
                 'srcset' => \App\Support\ResponsiveImage::srcset($m),
                 'src' => \App\Support\MediaUrl::available($m, ['large']),
                 'poster' => null,
-                'alt' => $this->property->title.' — photo '.($i + 1),
+                // Texte alternatif : saisi par l'admin, sinon « Appartement 3 pièces à louer à Cocody, Angré – salon »
+                'alt' => $m->getCustomProperty('alt') ?: $kind.' à louer à '.$p->location.' – '.($caption ? mb_strtolower($caption) : 'photo '.(++$photo)),
+                'caption' => $caption,
+                'width' => $m->getCustomProperty('width'),
+                'height' => $m->getCustomProperty('height'),
             ];
         })->values()->all();
     }
@@ -134,85 +149,82 @@ class PropertyShow extends Component
         $this->dispatch('toast', message: 'Conversation ouverte. La messagerie arrive très bientôt.', type: 'info');
     }
 
-    /* ======================== SEO ======================== */
-
-    protected function seoDescription(): string
+    /**
+     * « Programmer une visite » (logements EnPix avec visite à prix réduit) : ouvre la discussion avec un
+     * message pré-rempli et compte la demande de visite (tableau de bord admin).
+     */
+    public function requestVisit(ConversationService $conversations): void
     {
-        $p = $this->property;
+        if (! auth()->check()) {
+            $this->dispatch('open-auth-modal', action: 'chat', property_id: $this->property->id);
 
-        $parts = array_filter([
-            $p->type->label().' '.mb_strtolower($p->transaction->label()).' à '.$p->location,
-            $p->formatted_price,
-            $p->type->hasRooms() && $p->bedrooms ? $p->bedrooms.' ch.' : null,
-            $p->surface_m2 ? number_format($p->surface_m2, 0, ',', ' ').' m²' : null,
-            $p->furnished ? 'meublé' : null,
-        ]);
+            return;
+        }
 
-        return Str::limit(implode(' · ', $parts).'. '.Str::squish($p->description), 155);
+        $this->authorize('start', [Conversation::class, $this->property]);
+
+        $conversation = $conversations->open(auth()->user(), $this->property);
+        $conversation->forceFill(['visit_requested_at' => $conversation->visit_requested_at ?? now()])->save();
+
+        $this->redirect(route('conversations.show', $conversation).'?visite=1', navigate: true);
     }
 
-    /** Données structurées schema.org (RealEstateListing). */
-    protected function jsonLd(): array
+    /* ======================== Maillage interne ======================== */
+
+    /**
+     * Liens vers la commune, le quartier, le type, le type + pièces dans la commune.
+     *
+     * @return list<array{label: string, url: string}>
+     */
+    #[Computed]
+    public function landingLinks(): array
     {
         $p = $this->property;
-        $images = collect($this->gallery)->where('type', 'image')->pluck('src')->take(6)->values()->all();
+        $commune = LandingPage::communeSlug($p->commune);
+        $type = $p->type->isRentable() ? $p->type : null;
+        $links = [];
 
-        $place = array_filter([
-            '@type' => match ($p->type) {
-                PropertyType::Appartement, PropertyType::Studio => 'Apartment',
-                PropertyType::Maison, PropertyType::Villa => 'SingleFamilyResidence',
-                default => 'Place',
-            },
-            'name' => $p->title,
-            'numberOfBedrooms' => $p->type->hasRooms() ? $p->bedrooms : null,
-            'numberOfBathroomsTotal' => $p->type->hasRooms() ? $p->bathrooms : null,
-            'floorSize' => $p->surface_m2 ? ['@type' => 'QuantitativeValue', 'value' => $p->surface_m2, 'unitCode' => 'MTK'] : null,
-            'address' => [
-                '@type' => 'PostalAddress',
-                'streetAddress' => $p->quartier,
-                'addressLocality' => $p->commune,
-                'addressRegion' => $p->city,
-                'addressCountry' => 'CI',
-            ],
-            'geo' => $p->latitude && $p->longitude
-                ? ['@type' => 'GeoCoordinates', 'latitude' => (float) $p->latitude, 'longitude' => (float) $p->longitude]
-                : null,
-        ], fn ($v) => $v !== null);
+        if ($commune) {
+            $links[] = new LandingPage($commune);
 
-        return array_filter([
-            '@context' => 'https://schema.org',
-            '@type' => 'RealEstateListing',
-            'name' => $p->title,
-            'description' => Str::limit(Str::squish($p->description), 500),
-            'url' => route('properties.show', $p),
-            'image' => $images ?: null,
-            'datePosted' => $p->published_at?->toIso8601String(),
-            'identifier' => $p->reference,
-            'offers' => [
-                '@type' => 'Offer',
-                'price' => $p->price,
-                'priceCurrency' => 'XOF', // franc CFA (UEMOA)
-                'availability' => $p->status->value === 'publie' ? 'https://schema.org/InStock' : 'https://schema.org/SoldOut',
-                'businessFunction' => $p->transaction === TransactionType::Location
-                    ? 'http://purl.org/goodrelations/v1#LeaseOut'
-                    : 'http://purl.org/goodrelations/v1#Sell',
-            ],
-            'about' => $place,
-        ], fn ($v) => $v !== null);
+            $quartierSlug = Str::slug((string) $p->quartier);
+            if ($p->quartier && isset(LandingPage::quartiersOf($commune)[$quartierSlug])) {
+                $links[] = new LandingPage($commune, null, null, $p->quartier, $quartierSlug);
+            }
+
+            if ($type) {
+                $links[] = new LandingPage($commune, $type);
+                if ($type->hasRoomVariants() && $p->rooms >= 2) {
+                    $links[] = new LandingPage($commune, $type, min(5, $p->rooms));
+                }
+            }
+        }
+
+        if ($type) {
+            $links[] = new LandingPage(null, $type);
+        }
+
+        return array_map(fn (LandingPage $page) => ['label' => $page->subject().' à louer '.$page->place(), 'url' => $page->url()], $links);
     }
 
-    public function render()
+    #[Computed]
+    public function guides(): Collection
     {
-        $cover = $this->property->getFirstMedia('cover') ?? $this->property->getFirstMedia('images');
+        $landing = LandingPage::forProperty($this->property);
 
-        return view('livewire.pages.property-show', [
-            'meta' => [
-                'description' => $this->seoDescription(),
-                'image' => ($cover ? \App\Support\MediaUrl::available($cover, ['og', 'large']) : null),
-                'jsonLd' => $this->jsonLd(),
-            ],
-        ])
-            ->title($this->property->title.' – '.$this->property->formatted_price)
-            ->layoutData(['immersive' => true]);
+        return Guide::forLocation($this->property->commune, [$landing->path(), (new LandingPage($landing->communeSlug))->path()], 2);
+    }
+
+    public function isRented(): bool
+    {
+        return $this->property->status === PropertyStatus::Loue;
+    }
+
+    public function render(SeoService $seo)
+    {
+        $data = $seo->property($this->property);
+
+        return view('livewire.pages.property-show', ['seo' => $data])
+            ->layoutData(['immersive' => true, 'seoData' => $data, 'title' => $data->title]);
     }
 }

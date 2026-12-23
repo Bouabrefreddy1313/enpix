@@ -9,7 +9,8 @@ use App\Enums\Concerns\HasOptions;
  *
  * Vendeur : brouillon → (soumettre) en_attente → publie | refuse | a_corriger (→ resoumettre)
  * Admin   : crée directement en "publie".
- * Seul "publie" est visible publiquement. Le vendeur peut passer lui-même son annonce en loue / vendu.
+ * Seul "publie" est visible publiquement. Le vendeur peut passer lui-même son annonce en "loue".
+ * "archive" : annonce retirée de l'activité (anciennes ventes, terrains, bureaux, magasins), conservée en base.
  */
 enum PropertyStatus: string
 {
@@ -22,7 +23,7 @@ enum PropertyStatus: string
     case Publie = 'publie';
     case Reserve = 'reserve';
     case Loue = 'loue';
-    case Vendu = 'vendu';
+    case Archive = 'archive';
 
     public function label(): string
     {
@@ -34,7 +35,7 @@ enum PropertyStatus: string
             self::Publie => 'Publié',
             self::Reserve => 'Réservé',
             self::Loue => 'Loué',
-            self::Vendu => 'Vendu',
+            self::Archive => 'Archivée',
         };
     }
 
@@ -56,7 +57,8 @@ enum PropertyStatus: string
             self::EnAttente => 'primary',
             self::ACorriger, self::Reserve => 'warning',
             self::Publie => 'success',
-            self::Refuse, self::Loue, self::Vendu => 'danger',
+            self::Refuse, self::Loue => 'danger',
+            self::Archive => 'neutral',
         };
     }
 
@@ -75,7 +77,7 @@ enum PropertyStatus: string
     /** Statuts que le vendeur peut choisir lui-même, sans validation. */
     public static function sellerClosable(): array
     {
-        return [self::Loue, self::Vendu];
+        return [self::Loue];
     }
 
     /** Statuts de la file de modération. */

@@ -131,17 +131,17 @@ class ClientMessagingTest extends TestCase
         $conversation = $this->conversation();
 
         Livewire::actingAs($this->client)->test(Show::class, ['conversation' => $conversation])
-            ->assertSee('Peut-on visiter ?')                 // messages rapides proposés au premier message
-            ->call('send', '  Est-ce toujours disponible ?  ')
+            ->assertSee('Peut-on visiter cette semaine ?')                 // messages rapides proposés au premier message
+            ->call('send', '  Le logement est-il toujours disponible ?  ')
             ->assertReturned(true)
             ->assertDispatched('chat-sent')
-            ->assertSee('Est-ce toujours disponible ?')
+            ->assertSee('Le logement est-il toujours disponible ?')
             ->assertDontSee('Questions fréquentes');
 
         $conversation->refresh();
         $this->assertSame(1, $conversation->admin_unread_count);
         $this->assertNotNull($conversation->last_message_at);
-        $this->assertSame('Est-ce toujours disponible ?', $conversation->messages()->first()->body);
+        $this->assertSame('Le logement est-il toujours disponible ?', $conversation->messages()->first()->body);
         Event::assertDispatched(MessageSent::class, fn ($e) => $e->message->conversation_id === $conversation->id);
     }
 

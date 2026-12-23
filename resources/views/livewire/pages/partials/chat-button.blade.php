@@ -32,5 +32,8 @@
     @else
         <x-button wire:click="startConversation" loading="startConversation" icon="chat-bubble-left-right" :block="$block">Discuter</x-button>
     @endguest
+    @if ($block && ($responseTime = \App\Support\ResponseTime::label()))
+        <p class="flex items-center justify-center gap-1 text-xs font-medium text-muted">@icon('bolt', 'micro', 'size-3.5 text-amber-500') {{ $responseTime }}</p>
+    @endif
     @endif
 @endif

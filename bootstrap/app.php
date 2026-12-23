@@ -13,6 +13,10 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware) {
         // Identifiant visiteur anonyme (vues uniques, statistiques)
+        // URL canoniques (minuscules), redirections 301 / 410, X-Robots-Tag des zones privées
+        // (global : doit passer AVANT la recherche de route, sinon une ancienne URL donnerait un 404)
+        $middleware->prepend(\App\Http\Middleware\HandleRedirects::class);
+
         $middleware->web(append: [
             \App\Http\Middleware\EnsureVisitorId::class,
             \App\Http\Middleware\UpdateLastSeen::class,

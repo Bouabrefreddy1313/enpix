@@ -32,7 +32,7 @@
                 <img src="/icons/icon-192.png" alt="" class="size-12 shrink-0 rounded-xl" width="48" height="48">
                 <div class="min-w-0 flex-1">
                     <p class="text-sm font-bold text-navy">Installer EnPix</p>
-                    <p class="text-xs leading-snug text-muted">Accès en un geste, même avec une connexion faible.</p>
+                    <p class="text-xs leading-snug text-muted">Frais d'agence {{ \App\Support\Offre::pourcentageTexte() }}, visites dès {{ \App\Support\Offre::fcfa(\App\Support\Offre::visitePremiere(), true) }}. Accès en un geste.</p>
                 </div>
                 <button type="button" x-on:click="install()" class="press shrink-0 rounded-xl bg-primary px-3.5 py-2 text-sm font-bold text-white hover:bg-primary-hover">
                     Installer

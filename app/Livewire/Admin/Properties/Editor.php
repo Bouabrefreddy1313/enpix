@@ -75,6 +75,17 @@ class Editor extends Component
     /** @var list<int> médias existants à supprimer à l'enregistrement */
     public array $removedMediaIds = [];
 
+    /** Avantages EnPix (admin uniquement : PropertyPolicy::manageOffers). Jamais dans le formulaire vendeur. */
+    public bool $offreFraisReduits = false;
+
+    public bool $offreVisiteReduite = false;
+
+    /** @var array<string, ?string> légende de chaque photo (clé de galerie => salon, chambre…) */
+    public array $captions = [];
+
+    /** @var array<string, ?string> texte alternatif personnalisé de chaque photo (admin) */
+    public array $alts = [];
+
     public function mount(?Property $property = null): void
     {
         $this->property = $property?->exists ? $property : null;
@@ -83,6 +94,8 @@ class Editor extends Component
             $this->authorize('update', $this->property);
 
             $this->form->setProperty($this->property);
+            $this->offreFraisReduits = (bool) $this->property->offre_frais_reduits;
+            $this->offreVisiteReduite = (bool) $this->property->offre_visite_reduite;
             $this->maxStep = count(self::STEPS);
 
             $media = $this->property->media()->orderBy('order_column')->get();
@@ -94,10 +107,19 @@ class Editor extends Component
 
             $this->coverKey = $cover ? 'media:'.$cover->id : ($this->imageOrder[0] ?? null);
 
+            foreach ($media->whereIn('collection_name', ['cover', 'images']) as $m) {
+                $this->captions['media:'.$m->id] = $m->getCustomProperty('caption');
+                $this->alts['media:'.$m->id] = $m->getCustomProperty('alt');
+            }
+
             $this->videoOrder = $media->where('collection_name', 'videos')
                 ->map(fn (Media $m) => 'media:'.$m->id)->values()->all();
         } else {
             $this->authorize('create', Property::class);
+
+            // Conditions habituelles pré-remplies (Admin → Paramètres → Offre EnPix)
+            $this->form->deposit_months = \App\Support\Offre::cautionDefaut();
+            $this->form->advance_months = \App\Support\Offre::avanceDefaut();
         }
     }
 
@@ -352,6 +374,58 @@ class Editor extends Component
         })->filter()->values()->all();
     }
 
+    /** Check-list SEO (score) — affichée à l'admin et au vendeur. */
+    #[Computed]
+    public function seoChecklist(): array
+    {
+        $photos = count($this->imageOrder);
+
+        return \App\Services\Seo\ListingChecklist::evaluate([
+            'title' => $this->form->title,
+            'description' => $this->form->description,
+            'quartier' => $this->form->quartier,
+            'photos' => $photos,
+            'captioned' => collect($this->imageOrder)->filter(fn ($key) => filled($this->captions[$key] ?? null))->count(),
+            'rent' => filled($this->form->price) || filled($this->form->nightly_price),
+            'entry' => $this->form->isShortStay() || $this->form->entryCostPreview() !== null || $this->offreFraisReduits,
+        ]);
+    }
+
+    /** Aperçu Google (titre et description tels qu'ils apparaîtront). */
+    #[Computed]
+    public function snippet(): array
+    {
+        $property = $this->property?->replicate() ?? new Property;
+        $form = $this->form;
+        $int = fn ($v) => filled($v) ? (int) preg_replace('/\D/', '', (string) $v) : null;
+
+        $property->forceFill([
+            'title' => $form->title, 'type' => \App\Enums\PropertyType::tryFrom($form->type) ?? \App\Enums\PropertyType::Appartement,
+            'rooms' => $int($form->rooms), 'commune' => $form->commune, 'quartier' => $form->quartier, 'city' => $form->city,
+            'price' => $int($form->price), 'nightly_price' => $int($form->nightly_price),
+            'deposit_months' => $int($form->deposit_months), 'advance_months' => $int($form->advance_months),
+            'agency_fee_type' => $form->agency_fee_type ?: null, 'agency_fee' => $int($form->agency_fee),
+            'lease_duration' => $form->isShortStay() ? 'courte_duree' : 'longue_duree',
+            'furnished' => $form->furnished, 'parking' => $form->parking, 'security' => $form->security,
+            'electricity_meter' => $form->electricity_meter ?: null, 'internal_toilets' => $form->internal_toilets,
+            'surface_m2' => $int($form->surface_m2), 'available_from' => $form->available_from ?: null,
+            'seo_title' => $form->seo_title ?: null, 'seo_description' => $form->seo_description ?: null,
+            'description' => $form->description,
+        ]);
+        $property->offre_frais_reduits = ! $this->isSellerMode() && $this->offreFraisReduits;
+        $property->entry_cost = $property->computeEntryCost();
+        $property->slug = $property->seoSlug();
+        $property->reference ??= 'IMM-XXXX';
+
+        $seo = app(\App\Services\Seo\SeoService::class);
+
+        return [
+            'title' => $seo->propertyTitle($property),
+            'description' => $seo->propertyDescription($property),
+            'url' => preg_replace('#^https?://#', '', url('/annonce/'.$property->slug.'-'.\Illuminate\Support\Str::lower($property->reference))),
+        ];
+    }
+
     private function humanSize(int $bytes): string
     {
         return $bytes >= 1048576 ? round($bytes / 1048576, 1).' Mo' : max(1, round($bytes / 1024)).' Ko';
@@ -402,7 +476,17 @@ class Editor extends Component
                 $property->user_id = auth()->id();
             }
 
-            $property->fill($this->form->payload())->save();
+            $property->fill($this->form->payload());
+
+            // Avantages EnPix : uniquement si l'utilisateur en a le droit (admin) ; sinon jamais modifiés
+            if (auth()->user()->can('manageOffers', Property::class)) {
+                $property->forceFill([
+                    'offre_frais_reduits' => $this->offreFraisReduits,
+                    'offre_visite_reduite' => $this->offreVisiteReduite,
+                ]);
+            }
+
+            $property->save();
 
             if ($isNew || $from !== $property->status) {
                 app(\App\Services\PropertyModerationService::class)->log($property, $from, $property->status, auth()->user(),
@@ -420,6 +504,8 @@ class Editor extends Component
                 $this->pendingVideos,
                 $this->removedMediaIds,
                 $this->pendingPosters,
+                $this->captions,
+                $this->alts,
             );
         } catch (Throwable $e) {
             Log::error('Échec de l\'enregistrement des médias', ['property' => $property->id, 'exception' => $e]);

@@ -4,13 +4,15 @@
       - Livewire : #[Layout('layouts::app-mobile')] + #[Title('Accueil')]
     Props optionnelles : title, unreadMessages (calculé automatiquement si absent), unreadNotifications,
       immersive (fiche annonce : pas d'en-tête ni de barre d'onglets sur mobile).
-    Slot optionnel : <x-slot:seo> (balises meta / Open Graph, voir <x-seo>).
+    SEO : prop seoData (App\Services\Seo\SeoData), sinon valeurs par défaut (voir <x-seo.meta>).
 --}}
 @props([
     'title' => null,
     'unreadMessages' => null,
     'unreadNotifications' => 0,
     'immersive' => false,
+    // Balises SEO de la page (App\Services\Seo\SeoData) : ->layoutData(['seoData' => …])
+    'seoData' => null,
 ])
 
 @php
@@ -34,9 +36,9 @@
 @endphp
 
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="bg-page">
+<html lang="fr-CI" class="bg-page">
 <head>
-    @include('partials.app-head', ['title' => $title, 'seo' => $seo ?? null])
+    @include('partials.app-head', ['title' => $title, 'seoData' => $seoData ?? null])
 </head>
 <body class="group/body min-h-dvh bg-page font-sans text-navy antialiased" @if ($immersive) data-immersive @endif>
     @include('partials.app-loader')
@@ -145,7 +147,28 @@
         'pt-header pb-tabbar' => ! $immersive,
         'pb-28 lg:pt-header' => $immersive,
     ])>
+        {{-- Barre d'annonce de la promesse (fermable, mémorisée : voir le script de app-head) --}}
+        @if (\App\Support\Settings::get('offre.barre_annonce') && ! \App\Services\Seo\SeoService::isPrivatePath($path) && ! $immersive)
+            <div class="promo-bar bg-navy text-white" x-data>
+                <div class="mx-auto flex max-w-7xl items-center gap-2 px-4 py-2 text-xs sm:text-sm lg:px-8">
+                    <a href="{{ route('advantages') }}" wire:navigate class="flex min-w-0 flex-1 items-center gap-2 font-semibold hover:underline">
+                        @icon('sparkles', 'mini', 'size-4 shrink-0 text-amber-300')
+                        <span class="truncate">Frais d'agence réduits à {{ \App\Support\Offre::pourcentageTexte() }} • Visite dès {{ \App\Support\Offre::fcfa(\App\Support\Offre::visitePremiere(), true) }}</span>
+                    </a>
+                    <button type="button" class="press -mr-2 flex size-8 shrink-0 items-center justify-center rounded-full text-white/70 hover:bg-white/10 hover:text-white" aria-label="Fermer l'annonce"
+                        x-on:click="localStorage.setItem('enpix-promo', '0'); document.documentElement.classList.add('promo-closed')">
+                        @icon('x-mark', 'mini', 'size-4')
+                    </button>
+                </div>
+            </div>
+        @endif
+
         {{ $slot }}
+
+        {{-- Pied de page SEO (communes, types, coordonnées) : pages publiques uniquement --}}
+        @unless (\App\Services\Seo\SeoService::isPrivatePath($path))
+            @include('partials.seo-footer')
+        @endunless
     </main>
 
     {{-- ===================== BARRE D'ONGLETS (mobile) ===================== --}}
